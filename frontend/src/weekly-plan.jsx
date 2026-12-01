@@ -68,25 +68,7 @@ function weekLabel(week) {
   dateLabel(shiftDate(week, 6), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function MonthOverview({ id, month, weeks, week, courses, revision, onWeekChange, onPickWeek }) {
- const [data, setData] = useState(null);
- const [error, setError] = useState('');
- const [year, monthNumber] = month.split('-');
- const path = `students/${id}/plan-months/${year}/${monthNumber}`;
-
- useEffect(() => {
-  let active = true;
-  api(path).then(result => {
-   if (active) {
-    setData(result);
-    setError('');
-   }
-  }).catch(err => {
-   if (active) setError(err.message);
-  });
-  return () => { active = false; };
- }, [path, revision]);
-
+function MonthOverview({ month, weeks, week, courses, data, error, onWeekChange, onPickWeek }) {
  function changeMonth(offset) {
   const next = shiftMonth(month, offset);
   onWeekChange(weeksOfMonth(next)[0], next);
@@ -137,11 +119,53 @@ function MonthOverview({ id, month, weeks, week, courses, revision, onWeekChange
  </section>;
 }
 
-export function WorkPlan({ id, month, weeks, week, onWeekChange, ...options }) {
+function WorkDaysTable({ title, days, emptyText, actions, renderDayActions }) {
+ const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date));
+
+ return <section className="card">
+  <div className="sectionhead">
+   <h2>{title}</h2>
+   {actions}
+  </div>
+  {sortedDays.length === 0 ? <p>{emptyText}</p> :
+   <div className="tablewrap"><table>
+    <thead><tr><th>Tarih</th><th>Çalışma saati</th><th>Karar</th>
+     <th>{renderDayActions ? 'Açıklama / İşlem' : 'Açıklama'}</th></tr></thead>
+    <tbody>{sortedDays.map(day => <tr key={day.date}>
+     <td>{day.date}</td><td>{shifts[day.kind].label} · {shifts[day.kind].hours}</td>
+     <td><span className={'badge ' + day.decision}>{dayStates[day.decision]}</span></td>
+     <td>{day.conflict && <p className="muted">Ders çakışması</p>}
+      {day.note && <p>{day.note}</p>}{day.reason && <p>{day.reason}</p>}
+      {renderDayActions?.(day)}
+     </td>
+    </tr>)}</tbody>
+   </table></div>}
+ </section>;
+}
+
+export function WorkPlan({ id, month, weeks, week, onWeekChange, student, ...options }) {
+ const [monthResult, setMonthResult] = useState(null);
  const [courses, setCourses] = useState([]);
  const [coursesError, setCoursesError] = useState('');
  const [revision, setRevision] = useState(0);
  const weekDetails = useRef(null);
+ const [year, monthNumber] = month.split('-');
+ const monthPath = `students/${id}/plan-months/${year}/${monthNumber}`;
+ const visibleMonth = monthResult?.path === monthPath ? monthResult : null;
+
+ useEffect(() => {
+  let active = true;
+  api(monthPath).then(data => {
+   if (active) setMonthResult({ path: monthPath, data });
+  }).catch(error => {
+   if (active) setMonthResult(result => ({
+    path: monthPath,
+    data: result?.path === monthPath ? result.data : null,
+    error: error.message
+   }));
+  });
+  return () => { active = false; };
+ }, [monthPath, revision]);
 
  useEffect(() => {
   let active = true;
@@ -160,12 +184,14 @@ export function WorkPlan({ id, month, weeks, week, onWeekChange, ...options }) {
 
  return <>
   {coursesError && <p className="error" role="alert">{coursesError}</p>}
-  <MonthOverview key={month} id={id} month={month} weeks={weeks} week={week} courses={courses}
-   revision={revision} onWeekChange={onWeekChange} onPickWeek={pickWeek}/>
+  <MonthOverview month={month} weeks={weeks} week={week} courses={courses}
+   data={visibleMonth?.data} error={visibleMonth?.error} onWeekChange={onWeekChange} onPickWeek={pickWeek}/>
   <div ref={weekDetails} id="selected-work-week" tabIndex={-1} aria-label="Seçili hafta" role="region">
-   <WeeklyPlan key={week} id={id} week={week} courses={courses}
+   <WeeklyPlan key={week} id={id} week={week} courses={courses} student={student}
     onChanged={() => setRevision(value => value + 1)} {...options}/>
   </div>
+  {student && visibleMonth?.data && <WorkDaysTable title="Ayın çalışma günleri"
+   days={visibleMonth.data.days} emptyText="Bu ay için çalışma günü bulunmuyor."/>}
  </>;
 }
 
@@ -201,7 +227,6 @@ function WeeklyPlan({ id, week, courses, onChanged, run, student, review, busy }
   return () => { active = false; };
  }, [path]);
 
- const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date));
  const lessonsOn = date => courses.filter(course => course.dayOfWeek === (dates.indexOf(date) + 1) % 7)
   .sort((a, b) => a.startMinute - b.startMinute);
  const holidayOn = date => data?.holidays.find(holiday => holiday.date === date);
@@ -302,26 +327,13 @@ function WeeklyPlan({ id, week, courses, onChanged, run, student, review, busy }
   </section>
   {edit && <DayDialog key={edit} day={days.find(day => day.date === edit)} date={edit} exam={exams.includes(edit)}
    courses={lessonsOn(edit)} afternoonHoliday={holidayOn(edit)?.afternoonOnly} onSave={changeDate} onClose={() => setEdit(null)}/>}
-  {data && <section className="card">
-   <div className="sectionhead">
-    <h2>Haftanın çalışma günleri</h2>
-    {review && pending > 0 && <button type="button" disabled={busy} onClick={approveWeek}>Bekleyen tüm günleri onayla ({pending})</button>}
-   </div>
-   {sortedDays.length === 0 ? <p>Bu hafta için çalışma günü bulunmuyor.</p> :
-    <div className="tablewrap"><table>
-     <thead><tr><th>Tarih</th><th>Çalışma saati</th><th>Karar</th><th>Açıklama / İşlem</th></tr></thead>
-     <tbody>{sortedDays.map(day => <tr key={day.date}>
-      <td>{day.date}</td><td>{shifts[day.kind].label} · {shifts[day.kind].hours}</td>
-      <td><span className={'badge ' + day.decision}>{dayStates[day.decision]}</span></td>
-      <td>{day.conflict && <p className="muted">Ders çakışması</p>}
-       {day.note && <p>{day.note}</p>}{day.reason && <p>{day.reason}</p>}
-       {review && day.decision !== 'Draft' && <div className="actions">
-        {day.decision !== 'Accepted' && <button type="button" className="ghost" disabled={busy} onClick={() => reviewDay(day, 'Accepted')}>Kabul et</button>}
-        {day.decision !== 'Rejected' && <button type="button" className="ghost" disabled={busy} onClick={() => reviewDay(day, 'Rejected')}>Reddet</button>}
-       </div>}
-      </td>
-     </tr>)}</tbody>
-    </table></div>}
-  </section>}
+  {!student && data && <WorkDaysTable title="Haftanın çalışma günleri" days={days}
+   emptyText="Bu hafta için çalışma günü bulunmuyor."
+   actions={review && pending > 0 &&
+    <button type="button" disabled={busy} onClick={approveWeek}>Bekleyen tüm günleri onayla ({pending})</button>}
+   renderDayActions={review ? day => day.decision !== 'Draft' && <div className="actions">
+    {day.decision !== 'Accepted' && <button type="button" className="ghost" disabled={busy} onClick={() => reviewDay(day, 'Accepted')}>Kabul et</button>}
+    {day.decision !== 'Rejected' && <button type="button" className="ghost" disabled={busy} onClick={() => reviewDay(day, 'Rejected')}>Reddet</button>}
+   </div> : null}/>}
  </>;
 }
