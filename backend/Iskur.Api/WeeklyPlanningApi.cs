@@ -89,10 +89,13 @@ public partial class ApiController
         {
             holidays,
             examDates = studentsOwnPlan ? await Exams(plan?.Id) : [],
-            days = (plan?.Days ?? []).Where(d => studentsOwnPlan || IsSubmitted(d)).Select(d => new
-            {
-                d.Date, d.Kind, d.Conflict, decision = IsSubmitted(d) ? d.Decision : "Draft"
-            })
+            days = (plan?.Days ?? [])
+                .Where(d => d.Date >= first && d.Date < next && (studentsOwnPlan || IsSubmitted(d)))
+                .Select(d => new
+                {
+                    d.Date, d.Kind, d.Conflict, d.Note, d.Reason,
+                    decision = IsSubmitted(d) ? d.Decision : "Draft"
+                })
         });
     }
 
