@@ -112,7 +112,7 @@ public partial class ApiController(AppDb db,UserManager<User> users):ControllerB
   await using var transaction=await db.Database.BeginTransactionAsync();
   await db.LockParticipation(id);
   var today=FinalRules.LocalDate(Now);
-  if(await db.PlanDays.AnyAsync(x=>x.MonthlyPlan.ParticipationId==id&&x.MonthlyPlan.Status=="Submitted"&&x.Date>=today))
+  if(await db.PlanDays.AnyAsync(x=>x.MonthlyPlan.ParticipationId==id&&x.MonthlyPlan.Status=="Submitted"&&x.Decision!="Draft"&&x.Date>=today))
    return Invalid("İleri tarihli gönderilmiş planları ders programını değiştirmeden önce geri çekin.");
   var previous=await db.Courses.Where(x=>x.ParticipationId==id).ToListAsync();
   db.Add(new CourseRevision{ParticipationId=id,RecordedAt=Now,

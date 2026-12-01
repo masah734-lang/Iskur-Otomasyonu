@@ -148,6 +148,14 @@ var csv = await Status(management.GetAsync(reports + "&csv=true"), HttpStatusCod
 Assert((await csv.Content.ReadAsStringAsync()).Contains("Gerçekleşen dakika"), "CSV");
 var headCsv = await Status(head.GetAsync(reports + "&csv=true"), HttpStatusCode.OK);
 Assert(!(await headCsv.Content.ReadAsStringAsync()).Contains("IBAN"), "Bölüm başkanı CSV alan sınırı");
+var advisorCsv = await Status(advisor.GetAsync(reports + "&csv=true"), HttpStatusCode.OK);
+Assert(advisorCsv.Content.Headers.ContentType?.MediaType == "text/csv", "Danışman CSV indirebiliyor");
+var advisorCsvText = await advisorCsv.Content.ReadAsStringAsync();
+Assert(advisorCsvText.Contains("Ece Kaya") && !advisorCsvText.Contains("IBAN") &&
+    !advisorCsvText.Contains("T.C. kimlik numarası"), "Danışman CSV'inde hassas alanlar yok");
+var deniedData = await Status(advisor.GetAsync($"/api/reports/work?year=2026&participationId={third}&csv=true"), HttpStatusCode.OK);
+Assert((await deniedData.Content.ReadAsStringAsync()).Trim().Split('\n').Length == 1,
+    "Danışman başka danışmanın öğrencisini CSV ile dışarı aktaramıyor");
 var facultyWork = await Read(management, "/api/reports/work?year=2026&month=11");
 Assert(facultyWork.GetArrayLength() == 2, "Fakülte filtresiz çalışma raporu iki öğrenciyi içeriyor");
 var facultyTasks = await Read(management, "/api/reports/tasks?year=2026&month=11");
@@ -158,6 +166,59 @@ Assert(facultyWarnings.EnumerateArray().Any(row => row.GetProperty("id").GetInt3
 var emptyMonth = await Read(management, "/api/reports/work?year=2025&month=11");
 Assert(emptyMonth.GetArrayLength() == 0, "Onaylı gün bulunmayan ay boş sonuç veriyor");
 Console.WriteLine("PASS: Aylık rapor, CSV, görevler, uyarılar ve boş ay");
+
+using var secondStudent = await Login("ogrenci2");
+var weekPath = $"/api/students/{second}/plan-weeks/2026-11-30";
+var week = await Read(secondStudent, weekPath);
+var initialVersions = week.GetProperty("versions");
+Assert(initialVersions.EnumerateObject().Count() == 2, "Ortak haftanın iki ayı yükleniyor");
+Assert(week.GetProperty("editableDates").GetArrayLength() == 5, "İki aya yayılan haftanın beş çalışma günü");
+await Status(secondStudent.PutAsJsonAsync(weekPath, new
+{
+    versions = initialVersions, days = Array.Empty<object>(), submit = true
+}), HttpStatusCode.BadRequest);
+var fourDays = new[] { "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03" }
+    .Select(date => new { date, kind = "Afternoon" }).ToArray();
+await Status(secondStudent.PutAsJsonAsync(weekPath, new
+{
+    versions = initialVersions, days = fourDays, submit = false
+}), HttpStatusCode.BadRequest);
+var weekDays = fourDays.Take(3).ToArray();
+await Status(secondStudent.PutAsJsonAsync(weekPath, new
+{
+    versions = initialVersions, days = weekDays, submit = false
+}), HttpStatusCode.OK);
+var weeklyDraft = await Read(secondStudent, weekPath);
+Assert(weeklyDraft.GetProperty("days").EnumerateArray().All(d => d.GetProperty("decision").GetString() == "Draft"),
+    "Taslak günler ayda önceki onaylar olsa da taslak kalır");
+Assert((await Read(advisor, weekPath)).GetProperty("days").GetArrayLength() == 0,
+    "Danışmanın ekranına gönderilmemiş taslak gelmiyor");
+await Status(secondStudent.PutAsJsonAsync(weekPath, new
+{
+    versions = weeklyDraft.GetProperty("versions"), days = weekDays, submit = true
+}), HttpStatusCode.OK);
+var reviewWeek = await Read(advisor, weekPath);
+var firstWeeklyDay = reviewWeek.GetProperty("days")[0].GetProperty("id").GetInt32();
+await Status(advisor.PutAsJsonAsync($"/api/plan-days/{firstWeeklyDay}/decision", new
+{
+    decision = "Rejected", reason = "Örnek ret", version = reviewWeek.GetProperty("versions").GetProperty("2026-11").GetString()
+}), HttpStatusCode.OK);
+await Status(advisor.PutAsJsonAsync(weekPath + "/approve", new { versions = reviewWeek.GetProperty("versions") }),
+    HttpStatusCode.Conflict);
+var afterRejection = await Read(advisor, weekPath);
+await Status(secondStudent.PutAsJsonAsync(weekPath + "/approve", new { versions = afterRejection.GetProperty("versions") }),
+    HttpStatusCode.Forbidden);
+var bulk = await Json(await Status(advisor.PutAsJsonAsync(weekPath + "/approve",
+    new { versions = afterRejection.GetProperty("versions") }), HttpStatusCode.OK));
+Assert(bulk.GetProperty("approved").GetInt32() == 2, "Haftanın bekleyen iki günü tek işlemle onaylandı");
+var approvedWeek = await Read(advisor, weekPath);
+Assert(approvedWeek.GetProperty("days")[0].GetProperty("decision").GetString() == "Rejected",
+    "Toplu onay ret kararını değiştirmiyor");
+var unaffectedWeek = await Read(advisor, $"/api/students/{second}/plan-weeks/2026-11-02");
+Assert(unaffectedWeek.GetProperty("days").GetArrayLength() == 2 &&
+    unaffectedWeek.GetProperty("days").EnumerateArray().All(d => d.GetProperty("decision").GetString() == "Accepted"),
+    "Haftalık işlemler önceki haftanın onaylarına dokunmuyor");
+Console.WriteLine("PASS: Ortak hafta, haftalık taslak ve gönderim, toplu onay ve danışman CSV");
 
 using var thirdStudent = await Login("ogrenci3");
 var novemberPath = $"/api/students/{third}/plans/2026/11";

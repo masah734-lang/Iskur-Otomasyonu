@@ -21,3 +21,14 @@ td ul { margin: .4rem 0; padding-left: 1.2rem; }
 .day .day-course { background: #fff0b8; color: #604200; border: 1px solid #d8b747; border-radius: 4px; padding: 3px 5px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .qr-guide { padding-left: 1.3rem; font-size: 14px; line-height: 1.65; }
 @media (max-width: 780px) { .calendar { min-width: 490px; } .day .day-course { font-size: 10px; padding-inline: 2px; } }
+
+.week-switcher { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.week-switcher strong { text-align: center; }
+.week-calendar .day strong { font-size: 1rem; }
+.day-dialog { width: min(510px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid #d0dee7; border-radius: 12px; padding: 22px; color: #17334a; }
+.day-dialog::backdrop { background: #17334a80; }
+.day-dialog h3, .day-dialog h4 { margin: 0 0 12px; }
+.day-dialog form { display: grid; gap: 14px; }
+.dialog-courses { list-style: none; padding: 0; display: grid; gap: 8px; }
+.dialog-courses strong { display: inline-block; margin-inline-end: 6px; padding: 3px 6px; background: #fff0b8; border-radius: 4px; }
+.dialog-actions { justify-content: flex-end; }

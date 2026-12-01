@@ -106,14 +106,14 @@ public partial class ApiController
         var courses = await db.Courses.Where(x => x.ParticipationId == id).ToListAsync();
         var neighbors = await db.PlanDays.Where(x => x.MonthlyPlan.ParticipationId == id &&
             x.Decision != "Rejected" && x.Date >= first.AddDays(-6) && x.Date <= last.AddDays(6) &&
-            (x.Date < first || x.Date > last)).Select(x => new { x.Date, x.MonthlyPlan.Status }).ToListAsync();
+            (x.Date < first || x.Date > last)).Select(x => new { x.Date, x.Decision, x.MonthlyPlan.Status }).ToListAsync();
 
         if (ExceedsWeeklyLimit(dates.Concat(neighbors.Select(x => x.Date))))
             return Invalid("Bir haftada en fazla 3 çalışma tarihi seçilebilir. Komşu ay da hesaba katılır.");
 
         if (input.Submit)
         {
-            var selectedWeeks = dates.Concat(neighbors.Where(x => x.Status == "Submitted").Select(x => x.Date))
+            var selectedWeeks = dates.Concat(neighbors.Where(x => x.Status == "Submitted" && x.Decision != "Draft").Select(x => x.Date))
                 .Select(WeekStart).ToHashSet();
             var nextMonth = last.AddDays(1);
             var canScheduleNextMonth = Enumerable.Range(1, lastWeekEnd.DayNumber - last.DayNumber)
@@ -167,7 +167,7 @@ public partial class ApiController
             db.Add(new PlanExamDate { MonthlyPlan = plan, Date = date });
         plan.Days = planned;
         plan.Status = input.Submit ? "Submitted" : "Draft";
-        plan.UpdatedAt = Now;
+        TouchPlan(plan);
         Log(input.Submit ? "PlanSubmit" : "PlanSave", id);
         await db.SaveChangesAsync();
         var view = await PlanView(id, year, month, plan);
@@ -197,7 +197,7 @@ public partial class ApiController
 
         await Snapshot(plan, "BeforeWithdraw");
         plan.Status = "Draft";
-        plan.UpdatedAt = Now;
+        TouchPlan(plan);
         foreach (var day in plan.Days)
         {
             day.Decision = "Pending";
@@ -225,7 +225,7 @@ public partial class ApiController
         var day = await db.PlanDays.Include(x => x.MonthlyPlan).ThenInclude(x => x.Days).SingleOrDefaultAsync(x => x.Id == dayId);
         if (day is null) return NotFound();
         var plan = day.MonthlyPlan;
-        if (plan.Status != "Submitted" || input.Decision is not ("Accepted" or "Rejected"))
+        if (!IsSubmitted(day) || input.Decision is not ("Accepted" or "Rejected"))
             return Invalid("Gönderilmiş plan ve geçerli karar gerekli.");
         if (Convert.ToBase64String(plan.Version) != input.Version) return Changed("Plan değişti. Yeniden yükleyin.");
         if (input.Decision == "Rejected" && string.IsNullOrWhiteSpace(input.Reason))
@@ -237,19 +237,31 @@ public partial class ApiController
             if (!await db.Participations.AnyAsync(p => p.Id == id && p.Active && p.Start <= day.Date && p.End >= day.Date))
                 return Invalid("Çalışma tarihi aktif katılım aralığında olmalıdır.");
             var holiday = await db.Holidays.FindAsync(day.Date);
-            if (holiday is not null && (!holiday.AfternoonOnly || day.Kind != "Morning"))
+            if (!WorkAllowed(holiday, day.Kind))
                 return Invalid("Resmî tatil olan çalışma günü onaylanamaz.");
+
+            var start = WeekStart(day.Date);
+            var end = start.AddDays(6);
+            if (day.Decision == "Rejected" && await db.PlanDays.CountAsync(d =>
+                d.MonthlyPlan.ParticipationId == id && d.Date >= start && d.Date <= end &&
+                d.Decision != "Rejected") >= 3)
+                return Invalid("Bir haftada en fazla 3 çalışma günü seçilebilir.");
         }
 
         await Snapshot(plan, "BeforeDecision");
-        day.Decision = input.Decision;
-        day.Reason = input.Reason?.Trim();
-        day.DecidedAt = Now;
-        day.DecidedById = Uid;
-        plan.UpdatedAt = Now;
-        Log($"DayDecision:{input.Decision}", dayId);
+        SetDayDecision(day, input.Decision, input.Reason);
+        TouchPlan(plan);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return Ok();
     }
+    void SetDayDecision(PlanDay day, string decision, string? reason)
+    {
+        day.Decision = decision;
+        day.Reason = reason?.Trim();
+        day.DecidedAt = Now;
+        day.DecidedById = Uid;
+        Log($"DayDecision:{decision}", day.Id);
+    }
+
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { calendarTone, courseTimeRange } from '../frontend/src/calendar.mjs';
+import { calendarTone, courseTimeRange, mondayOf, shiftDate } from '../frontend/src/calendar.mjs';
 
 const base = { weekend: false, holiday: null, selected: false, clash: false };
 for (const [name, override, expected] of [
@@ -19,4 +19,10 @@ for (const [name, override, expected] of [
 
 test('Ders saatleri sıfır dolgulu bir aralık olarak görüntülenir', () => {
  assert.equal(courseTimeRange({ startMinute: 545, endMinute: 620 }), '09:05–10:20');
+});
+
+
+test('Haftalık gezinme ay ve yıl sınırını geçer', () => {
+ assert.equal(mondayOf('2026-12-06'), '2026-11-30');
+ assert.equal(shiftDate('2026-12-28', 6), '2027-01-03');
 });
