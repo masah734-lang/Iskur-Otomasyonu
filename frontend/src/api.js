@@ -1,17 +1,31 @@
+const sessionKey = 'iskur.accessToken';
 let token = null;
+try { token = window.sessionStorage.getItem(sessionKey); } catch { /* Storage is optional. */ }
 
-export function setToken(value) { token = value; }
+export function getToken() { return token; }
+
+export function setToken(value) {
+ token = value;
+ try {
+  if (value) window.sessionStorage.setItem(sessionKey, value);
+  else window.sessionStorage.removeItem(sessionKey);
+ } catch { /* The in-memory session remains available. */ }
+}
 
 async function request(path, method, body) {
  const form = body instanceof FormData;
- const headers = token ? { Authorization: 'Bearer ' + token } : {};
+ const requestToken = token;
+ const headers = requestToken ? { Authorization: 'Bearer ' + requestToken } : {};
  if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
  const response = await fetch('/api/' + path, {
   method, headers, body: body === undefined || form ? body : JSON.stringify(body)
  });
  if (!response.ok) {
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) window.dispatchEvent(new Event('session-expired'));
+  if (response.status === 401 && requestToken && requestToken === token) {
+   setToken(null);
+   window.dispatchEvent(new Event('session-expired'));
+  }
   throw new Error(data.message || (response.status === 401
    ? 'E-posta veya parola hatalı ya da oturumunuz sona erdi.'
    : response.status === 403 ? 'Bu işlem için yetkiniz yok.'

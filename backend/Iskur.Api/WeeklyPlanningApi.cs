@@ -1,3 +1,4 @@
+using static Iskur.Api.PlanningRules;
 using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,7 +27,7 @@ public partial class ApiController
     {
         var months = dates.Where(d => d.Year is >= 2020 and <= 2100).Select(MonthKey).Distinct().ToArray();
         var first = dates[0];
-        var last = dates[^1];
+        var last = dates[6];
         var plans = await db.Plans.Include(p => p.Days).Where(p => p.ParticipationId == id &&
             ((p.Year == first.Year && p.Month == first.Month) || (p.Year == last.Year && p.Month == last.Month)))
             .ToDictionaryAsync(p => MonthKey(new DateOnly(p.Year, p.Month, 1)));
@@ -38,7 +39,7 @@ public partial class ApiController
             version == (entry.Value is null ? null : Convert.ToBase64String(entry.Value.Version)));
 
     static IEnumerable<PlanDay> DaysInWeek(MonthlyPlan? plan, DateOnly[] dates) =>
-        plan?.Days.Where(day => day.Date >= dates[0] && day.Date <= dates[^1]) ?? [];
+        plan?.Days.Where(day => day.Date >= dates[0] && day.Date <= dates[6]) ?? [];
 
     async Task<HashSet<string>> EditableMonths(int id, DateOnly[] dates, Dictionary<string, MonthlyPlan?> plans, DateOnly today)
     {
@@ -58,7 +59,7 @@ public partial class ApiController
         date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
 
     Task<Dictionary<DateOnly, Holiday>> WeekHolidays(DateOnly[] dates) =>
-        db.Holidays.Where(h => h.Date >= dates[0] && h.Date <= dates[^1]).ToDictionaryAsync(h => h.Date);
+        db.Holidays.Where(h => h.Date >= dates[0] && h.Date <= dates[6]).ToDictionaryAsync(h => h.Date);
 
     static bool WorkAllowed(Holiday? holiday, string kind) => holiday is null || (holiday.AfternoonOnly && kind == "Morning");
 
@@ -68,6 +69,31 @@ public partial class ApiController
         var entry = db.Entry(plan);
         if (entry.State != EntityState.Added)
             entry.Property(p => p.UpdatedAt).IsModified = true;
+    }
+
+    [HttpGet("students/{id:int}/plan-months/{year:int}/{month:int}")]
+    public async Task<IActionResult> GetPlanMonth(int id, int year, int month)
+    {
+        if (year is < 2020 or > 2100 || month is < 1 or > 12) return Invalid("Geçersiz ay.");
+        if (!await Can(id)) return Forbid();
+
+        var first = new DateOnly(year, month, 1);
+        var next = first.AddMonths(1);
+        var plan = await db.Plans.Include(p => p.Days).AsNoTracking()
+            .SingleOrDefaultAsync(p => p.ParticipationId == id && p.Year == year && p.Month == month);
+        var holidays = await db.Holidays.AsNoTracking().Where(h => h.Date >= first && h.Date < next)
+            .Select(h => new { h.Date, h.Name, h.AfternoonOnly }).ToListAsync();
+        var studentsOwnPlan = StudentRole;
+
+        return Ok(new
+        {
+            holidays,
+            examDates = studentsOwnPlan ? await Exams(plan?.Id) : [],
+            days = (plan?.Days ?? []).Where(d => studentsOwnPlan || IsSubmitted(d)).Select(d => new
+            {
+                d.Date, d.Kind, d.Conflict, decision = IsSubmitted(d) ? d.Decision : "Draft"
+            })
+        });
     }
 
     [HttpGet(WeekPlanRoute)]
@@ -83,7 +109,7 @@ public partial class ApiController
         HashSet<string> editable = StudentRole && participation.Active ? await EditableMonths(id, dates, plans, FinalRules.LocalDate(Now)) : [];
         var planIds = plans.Values.OfType<MonthlyPlan>().Select(p => p.Id).ToArray();
         List<DateOnly> examDates = StudentRole ? await db.Set<PlanExamDate>().Where(e => planIds.Contains(e.MonthlyPlanId) &&
-            e.Date >= weekStart && e.Date <= dates[^1]).Select(e => e.Date).ToListAsync() : [];
+            e.Date >= weekStart && e.Date <= dates[6]).Select(e => e.Date).ToListAsync() : [];
         var days = plans.Values.SelectMany(p => DaysInWeek(p, dates)).Where(day => StudentRole || IsSubmitted(day));
         var today = FinalRules.LocalDate(Now);
         var withdrawable = new List<string>();
@@ -123,7 +149,7 @@ public partial class ApiController
         var selected = input.Days.Select(d => d.Date).ToHashSet();
         var exams = (input.ExamDates ?? []).ToHashSet();
         if (selected.Count != input.Days.Count || selected.Overlaps(exams) ||
-            selected.Concat(exams).Any(date => date < weekStart || date > dates[^1]))
+            selected.Concat(exams).Any(date => date < weekStart || date > dates[6]))
             return Invalid("Çalışma ve sınav günleri farklı ve seçili haftaya ait olmalıdır.");
         if (input.Days.Any(d => d.Kind is not ("Full" or "Morning" or "Afternoon") || d.Note?.Length > 500))
             return Invalid("Çalışma türünü ve en fazla 500 karakterlik açıklamayı kontrol edin.");
@@ -176,7 +202,7 @@ public partial class ApiController
             {
                 await Snapshot(plan, input.Submit ? "BeforeWeekSubmit" : "BeforeWeekSave");
                 var previousExams = await db.Set<PlanExamDate>().Where(e => e.MonthlyPlanId == plan.Id &&
-                    e.Date >= weekStart && e.Date <= dates[^1]).ToListAsync();
+                    e.Date >= weekStart && e.Date <= dates[6]).ToListAsync();
                 db.RemoveRange(previousExams.Where(e => !newExams.Contains(e.Date)));
                 newExams.ExceptWith(previousExams.Select(e => e.Date));
             }

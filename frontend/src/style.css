@@ -32,3 +32,25 @@ td ul { margin: .4rem 0; padding-left: 1.2rem; }
 .dialog-courses { list-style: none; padding: 0; display: grid; gap: 8px; }
 .dialog-courses strong { display: inline-block; margin-inline-end: 6px; padding: 3px 6px; background: #fff0b8; border-radius: 4px; }
 .dialog-actions { justify-content: flex-end; }
+
+.month-scroll { margin-top: 16px; }
+.month-header, .month-week {
+ display: grid;
+ grid-template-columns: repeat(7, minmax(0, 1fr));
+ gap: 4px;
+ min-width: 530px;
+}
+.month-header { padding: 0 4px; }
+.month-week {
+ width: 100%;
+ margin-bottom: 4px;
+ padding: 3px;
+ background: transparent;
+ border: 1px solid #dbe3e8;
+}
+.month-week:hover { border-color: #7bbb94; filter: none; }
+.month-week[aria-pressed=true] { background: #e3f2ed; border-color: #176d67; }
+.month-week:focus-visible { outline: 2px solid #176d67; outline-offset: 1px; }
+.month-week .day { min-height: 48px; border-radius: 5px; padding: 6px; gap: 4px; }
+.month-week .day strong { font-size: 14px; }
+.month-week .day.outside-month { background: #fafbfc; color: #758694; }

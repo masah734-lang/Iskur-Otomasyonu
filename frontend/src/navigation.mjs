@@ -22,7 +22,7 @@ export function routeHash(page, selected, month, week) {
  if (!page) return '';
  const params = new URLSearchParams();
  if (selected) params.set('ogrenci', selected);
+ if (page === 'plan' && month) params.set('ay', month);
  if (page === 'plan' && week) params.set('hafta', week);
- else if (page === 'plan' && month) params.set('ay', month);
  return '#/' + page + (params.size ? '?' + params : '');
 }
