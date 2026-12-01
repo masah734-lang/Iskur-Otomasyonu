@@ -1,16 +1,16 @@
 import React, {useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
-import {api,setToken} from './api';
+import {api,getToken,setToken} from './api';
 import './style.css';
 import { Administration, Attendance, Leaves, NewParticipation, QrDisplay, Reports, Settings, Tasks, localToday } from './final';
-import { formatCourseTime, mondayOf } from './calendar.mjs';
-import { WeeklyPlan } from './weekly-plan';
+import { formatCourseTime, mondayOf, weeksOfMonth } from './calendar.mjs';
+import { WorkPlan } from './weekly-plan';
 import { readRoute, routeHash } from './navigation.mjs';
 const roleNames={Student:'Öğrenci',Advisor:'Danışman',DepartmentHead:'Bölüm Başkanı',FacultyManagement:'Fakülte Yönetimi'};
 const weekdays=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
 function Field({label,...props}){return <label>{label}<input {...props}/></label>}
 const studentMenu = [
- ['profile', 'Profilim'], ['courses', 'Ders programım'], ['plan', 'Haftalık çalışma planım'],
+ ['profile', 'Profilim'], ['courses', 'Ders programım'], ['plan', 'Çalışma planım'],
  ['attendance', 'Yoklamam'], ['leaves', 'İzinlerim'], ['tasks', 'Görevlerim'], ['reports', 'Çalışma dökümüm']
 ];
 const staffMenu = [
@@ -34,6 +34,7 @@ function defaultStudent(rows) {
 }
 function App(){
  const [route,setRoute]=useState(currentRoute);
+ const [restoring,setRestoring]=useState(()=>Boolean(getToken()));
  const [user,setUser]=useState(null),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[look,setLook]=useState({departments:[],periods:[],advisors:[],workUnits:[],qrUnits:[]}),[students,setStudents]=useState([]),[scopeStudents,setScopeStudents]=useState([]);
  const [filters,setFilters]=useState({search:'',departmentId:'',workUnitId:'',active:'',advisorId:'',year:'',month:''});
  const student=user?.roles.includes('Student'),management=user?.roles.includes('FacultyManagement'),head=user?.roles.includes('DepartmentHead'),advisor=user?.roles.includes('Advisor'),review=management||advisor;
@@ -41,7 +42,12 @@ function App(){
  const page=menu.some(([id])=>id===route.page)?route.page:menu[0]?.[0];
  const selected=scopeStudents.some(row=>row.id===route.selected)?route.selected:student?defaultStudent(scopeStudents):null;
  const needsStudent=['profile','courses','plan','attendance','leaves','tasks'].includes(page);
- const planWeek=route.week || mondayOf(route.month ? route.month+'-01' : localToday());
+ const today=localToday();
+ const weekMonth=route.week && (route.week < '2020-01-01' ? '2020-01' : route.week.slice(0,7));
+ const planMonth=route.month || weekMonth || today.slice(0,7);
+ const monthWeeks=weeksOfMonth(planMonth);
+ const requestedWeek=route.week || mondayOf(route.month ? planMonth+'-01' : today);
+ const planWeek=monthWeeks.includes(requestedWeek) ? requestedWeek : monthWeeks[0];
 
  async function run(fn,success){setError('');setMessage('');setBusy(true);try{await fn();if(success)setMessage(success);}catch(e){setError(e.message);}finally{setBusy(false);}}
  function writeRoute(nextPage, nextStudent, month, reset=false, week=route.week) {
@@ -53,10 +59,10 @@ function App(){
   else history.pushState({iskurDepth:currentRoute().depth+1},'',url);
   setRoute(currentRoute());
  }
- function navigate(nextPage, nextStudent=selected, week=route.week) {
+ function navigate(nextPage, nextStudent=selected, week=route.week, month=route.month) {
   setError('');
   setMessage('');
-  writeRoute(nextPage,nextStudent,route.month,false,week);
+  writeRoute(nextPage,nextStudent,month,false,week);
  }
  function clearSession() {
   setUser(null);
@@ -82,14 +88,34 @@ function App(){
   if(!q.size)setScopeStudents(rows);
   return rows;
  }
+ async function loadAccount(){
+  const [me,lookups,rows]=await Promise.all([api('me'),api('lookups'),api('students?')]);
+  setLook(lookups);
+  setStudents(rows);
+  setScopeStudents(rows);
+  return {me,rows};
+ }
+ async function restoreSession(){
+  setRestoring(true);
+  try {
+   await run(async()=>{
+    const {me}=await loadAccount();
+    if(getToken())setUser(me);
+   });
+  } finally {
+   setRestoring(false);
+  }
+ }
+ useEffect(()=>{
+  if(getToken())restoreSession();
+ },[]);
  async function login(e){
   e.preventDefault();
   const form=new FormData(e.target);
   await run(async()=>{
    const auth=await api('auth/login','POST',{email:form.get('email'),password:form.get('password')});
    setToken(auth.accessToken);
-   const [me,lookups,rows]=await Promise.all([api('me'),api('lookups'),loadStudents({})]);
-   setLook(lookups);
+   const {me,rows}=await loadAccount();
    const target=currentRoute();
    const screens=menuFor(me.roles);
    const nextPage=screens.some(([id])=>id===target.page)?target.page:screens[0][0];
@@ -98,6 +124,13 @@ function App(){
    setUser(me);
   });
  }
+ if(restoring||(!user&&getToken()))return <main className="loginform">
+  <h1>Oturum</h1>
+  {restoring?<p role="status">Oturum yükleniyor…</p>:<>
+   <p className="error" role="alert">{error}</p>
+   <button type="button" onClick={restoreSession}>Tekrar dene</button>
+  </>}
+ </main>;
  if(!user)return <main className="login"><section className="intro"><div className="brand">İŞKUR <span>ÖĞRENCİ TAKİBİ</span></div><h1>Çalışma hayatına<br/>düzenli bir başlangıç.</h1><p>Öğrenci bilgileri, aylık çalışma planları ve danışman değerlendirmeleri tek yerde.</p><div className="introfoot">TEKNOLOJİ FAKÜLTESİ</div></section><section className="loginform"><div className="eyebrow">ÖĞRENCİ ÇALIŞMA TAKİP SİSTEMİ</div><h2>Hoş geldiniz</h2><p>Size tanımlanan hesapla giriş yapın.</p><form onSubmit={login}><Field label="E-posta" name="email" type="email" placeholder="ogrenci1@demo.local" required/><Field label="Parola" name="password" type="password" autoComplete="current-password" required/>{error&&<div role="alert" className="error">{error}</div>}<button disabled={busy}>{busy?'Giriş yapılıyor…':'Giriş yap →'}</button></form><small>Örnek hesaplar ve kurulum bilgileri README dosyasındadır.</small></section></main>;
  return <div className="layout"><aside><div className="brand">İŞKUR <span>ÖĞRENCİ TAKİBİ</span></div><div className="portal">{roleNames[user.roles[0]]} PORTALI</div><nav>{menu.map(([id,label])=><button className={page===id?'active':''} key={id} aria-current={page===id?'page':undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav><div className="asidefoot">Teknoloji Fakültesi<br/>2026–2027 Akademik Yılı</div></aside><div className="workspace"><header><div>{route.depth>0&&<button type="button" className="ghost back-button" onClick={()=>window.history.back()}>← Geri dön</button>}<span>İŞKUR / ÖĞRENCİ ÇALIŞMA TAKİBİ</span></div><div>{user.fullName}<button className="ghost" onClick={()=>{clearSession();setError('');setMessage('');writeRoute(null,null,null,true)}}>Çıkış</button></div></header><main><div className="eyebrow">{roleNames[user.roles[0]]}</div><h1>{menu.find(x=>x[0]===page)?.[1]}</h1>{error&&<div role="alert" className="error">{error}</div>}{message&&<div role="status" className="success">{message}</div>}
  {((!student&&(needsStudent||page==='reports'))||(student&&scopeStudents.length>1))&&<label className="selector">{page==='reports'&&!student?'Öğrenci filtresi':'Seçili öğrenci'}<select value={selected||''} onChange={e=>navigate(page,Number(e.target.value)||null)}><option value="">{page==='reports'&&!student?'Tüm öğrenciler':'Öğrenci seçin'}</option>{scopeStudents.map(s=><option value={s.id} key={s.id}>{s.fullName} · {s.studentNumber} · {s.start?.slice(0,4)} ({s.active?'aktif':'pasif'})</option>)}</select></label>}
@@ -105,7 +138,7 @@ function App(){
  {page==='profile'&&selected&&<Profile key={selected} id={selected} run={run} look={look} management={management} student={student} head={head} busy={busy}/>}
  {page==='profile'&&selected&&management&&<NewParticipation key={'participation-'+selected} id={selected} look={look} run={run} busy={busy} onCreated={async id=>{await loadStudents({});navigate('profile',id)}}/>}
  {page==='courses'&&selected&&<Courses key={selected} id={selected} run={run} busy={busy}/>}
- {page==='plan'&&selected&&<WeeklyPlan key={selected+'-'+planWeek} id={selected} week={planWeek} onWeekChange={week=>navigate('plan',selected,week)} run={run} student={student} review={review} busy={busy}/>}
+ {page==='plan'&&selected&&<WorkPlan key={selected} id={selected} month={planMonth} weeks={monthWeeks} week={planWeek} onWeekChange={(week,month)=>navigate('plan',selected,week,month)} run={run} student={student} review={review} busy={busy}/>}
  {page==='new'&&management&&<NewStudent look={look} run={run} busy={busy} onCreated={async id=>{await loadStudents({});navigate('profile',id)}}/>}
  {page==='holidays'&&management&&<Holidays run={run} busy={busy}/>}
  {page==='attendance'&&selected&&<Attendance key={selected} id={selected} student={student} management={management} advisor={advisor} head={head} run={run} busy={busy}/>}

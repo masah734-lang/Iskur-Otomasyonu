@@ -22,3 +22,18 @@ export function mondayOf(date) {
  const weekday = new Date(date + 'T12:00:00Z').getUTCDay();
  return shiftDate(date, -((weekday + 6) % 7));
 }
+
+export function shiftMonth(month, offset) {
+ const date = new Date(month + '-01T12:00:00Z');
+ date.setUTCMonth(date.getUTCMonth() + offset);
+ return date.toISOString().slice(0, 7);
+}
+
+export function weeksOfMonth(month) {
+ const weeks = [];
+ const nextMonth = shiftMonth(month, 1) + '-01';
+ for (let week = mondayOf(month + '-01'); week < nextMonth; week = shiftDate(week, 7)) {
+  weeks.push(week);
+ }
+ return weeks;
+}

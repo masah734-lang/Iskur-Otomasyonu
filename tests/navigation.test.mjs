@@ -23,3 +23,10 @@ test('Haftalık plan adresi Aralık tarihini Kasım pazartesisine bağlar', () =
  assert.equal(readRoute({ hash: '#/plan?hafta=2026-12-03' }, null).week, '2026-11-30');
  assert.equal(readRoute({ hash: '#/plan?hafta=2026-02-30' }, null).week, undefined);
 });
+
+test('Seçili öğrenci, ay ve ortak hafta yenilenen adresten okunur', () => {
+ const hash = routeHash('plan', 7, '2026-12', '2026-11-30');
+ assert.deepEqual(readRoute({ hash }), {
+  page: 'plan', selected: 7, month: '2026-12', week: '2026-11-30', depth: 0
+ });
+});

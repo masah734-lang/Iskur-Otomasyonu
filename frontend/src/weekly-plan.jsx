@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { calendarTone, courseTimeRange, mondayOf, shiftDate } from './calendar.mjs';
+import { calendarTone, courseTimeRange, shiftDate, shiftMonth, weeksOfMonth } from './calendar.mjs';
 
 const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const dayStates = { Draft: 'Taslak', Pending: 'Bekliyor', Accepted: 'Kabul edildi', Rejected: 'Reddedildi' };
@@ -63,11 +63,117 @@ function DayDialog({ day, date, exam, courses, afternoonHoliday, onSave, onClose
  </dialog>;
 }
 
-export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy }) {
+function weekLabel(week) {
+ return dateLabel(week, { day: 'numeric', month: 'long' }) + ' – ' +
+  dateLabel(shiftDate(week, 6), { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function MonthOverview({ id, month, weeks, week, courses, revision, onWeekChange, onPickWeek }) {
+ const [data, setData] = useState(null);
+ const [error, setError] = useState('');
+ const [year, monthNumber] = month.split('-');
+ const path = `students/${id}/plan-months/${year}/${monthNumber}`;
+
+ useEffect(() => {
+  let active = true;
+  api(path).then(result => {
+   if (active) {
+    setData(result);
+    setError('');
+   }
+  }).catch(err => {
+   if (active) setError(err.message);
+  });
+  return () => { active = false; };
+ }, [path, revision]);
+
+ function changeMonth(offset) {
+  const next = shiftMonth(month, offset);
+  onWeekChange(weeksOfMonth(next)[0], next);
+ }
+
+ const holidays = new Map(data?.holidays.map(holiday => [holiday.date, holiday]));
+ const days = new Map(data?.days.map(day => [day.date, day]));
+ const exams = new Set(data?.examDates);
+ const lessonsByDay = weekdays.map((_, index) => courses
+  .filter(course => course.dayOfWeek === (index + 1) % 7)
+  .sort((a, b) => a.startMinute - b.startMinute));
+
+ return <section className="card">
+  <h2>Aylık çalışma takvimi</h2>
+  <p>Görüntülemek istediğiniz haftanın satırını seçin.</p>
+  <div className="week-switcher">
+   <button type="button" className="ghost" disabled={month <= '2020-01'} onClick={() => changeMonth(-1)}>← Önceki ay</button>
+   <strong>{dateLabel(month + '-01', { month: 'long', year: 'numeric' })}</strong>
+   <button type="button" className="ghost" disabled={month >= '2100-12'} onClick={() => changeMonth(1)}>Sonraki ay →</button>
+  </div>
+  {error && <p className="error" role="alert">{error}</p>}
+  {!data && !error && <p role="status">Ay bilgileri yükleniyor…</p>}
+  <div className="calendar-scroll month-scroll">
+   <div className="month-header" aria-hidden="true">
+    {weekdays.map(label => <b className="dayhead" key={label}>{label}</b>)}
+   </div>
+   {weeks.map(start => <button key={start} type="button" className="month-week" aria-label={weekLabel(start)}
+    aria-pressed={start === week} aria-controls="selected-work-week" onClick={() => onPickWeek(start, month)}>
+    {weekdays.map((label, index) => {
+     const date = shiftDate(start, index);
+     const inMonth = date.startsWith(month);
+     const day = days.get(date);
+     const holiday = holidays.get(date);
+     const weekend = index >= 5;
+     const tone = inMonth ? calendarTone({ weekend, holiday, selected: !!day, clash: day?.conflict }) : 'outside-month';
+     return <span key={label} className={`day ${tone}`}>
+      <strong>{Number(date.slice(-2))}</strong>
+      {inMonth && !weekend && (!holiday || holiday.afternoonOnly) && lessonsByDay[index].length > 0 &&
+       <span className="day-courses">{lessonsByDay[index].map(course =>
+        <span className="day-course" key={course.id} title={course.name}>{courseTimeRange(course)}</span>)}</span>}
+      {holiday && <span>{holiday.name}</span>}
+      {day && <span>{shifts[day.kind].label} · {dayStates[day.decision]}</span>}
+      {exams.has(date) && <span>Sınav günü</span>}
+     </span>;
+    })}
+   </button>)}
+  </div>
+ </section>;
+}
+
+export function WorkPlan({ id, month, weeks, week, onWeekChange, ...options }) {
+ const [courses, setCourses] = useState([]);
+ const [coursesError, setCoursesError] = useState('');
+ const [revision, setRevision] = useState(0);
+ const weekDetails = useRef(null);
+
+ useEffect(() => {
+  let active = true;
+  api(`students/${id}/courses`).then(result => {
+   if (active) setCourses(result);
+  }).catch(err => {
+   if (active) setCoursesError(err.message);
+  });
+  return () => { active = false; };
+ }, [id]);
+
+ function pickWeek(start, selectedMonth) {
+  onWeekChange(start, selectedMonth);
+  weekDetails.current.focus();
+ }
+
+ return <>
+  {coursesError && <p className="error" role="alert">{coursesError}</p>}
+  <MonthOverview key={month} id={id} month={month} weeks={weeks} week={week} courses={courses}
+   revision={revision} onWeekChange={onWeekChange} onPickWeek={pickWeek}/>
+  <div ref={weekDetails} id="selected-work-week" tabIndex={-1} aria-label="Seçili hafta" role="region">
+   <WeeklyPlan key={week} id={id} week={week} courses={courses}
+    onChanged={() => setRevision(value => value + 1)} {...options}/>
+  </div>
+ </>;
+}
+
+function WeeklyPlan({ id, week, courses, onChanged, run, student, review, busy }) {
  const [data, setData] = useState(null);
  const [days, setDays] = useState([]);
  const [exams, setExams] = useState([]);
- const [courses, setCourses] = useState([]);
+ const [loadError, setLoadError] = useState('');
  const [edit, setEdit] = useState(null);
  const path = `students/${id}/plan-weeks/${week}`;
  const dates = Array.from({ length: 7 }, (_, index) => shiftDate(week, index));
@@ -82,13 +188,17 @@ export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy 
  }
 
  useEffect(() => {
-  run(async () => {
-   const [details, lessons] = await Promise.all([api(path), api(`students/${id}/courses`)]);
-   setData(details);
-   setDays(details.days);
-   setExams(details.examDates);
-   setCourses(lessons);
+  let active = true;
+  api(path).then(details => {
+   if (active) {
+    setData(details);
+    setDays(details.days);
+    setExams(details.examDates);
+   }
+  }).catch(err => {
+   if (active) setLoadError(err.message);
   });
+  return () => { active = false; };
  }, [path]);
 
  const sortedDays = [...days].sort((a, b) => a.date.localeCompare(b.date));
@@ -111,6 +221,7 @@ export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy 
     days: days.filter(day => editable.has(day.date)).map(({ date, kind, note }) => ({ date, kind, note })),
     examDates: exams.filter(date => editable.has(date))
    });
+   onChanged();
    await load();
   }, submit ? 'Hafta incelemeye gönderildi.' : 'Haftalık taslak kaydedildi.');
  }
@@ -120,6 +231,7 @@ export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy 
   if (decision === 'Rejected' && reason === null) return;
   run(async () => {
    await api(`plan-days/${day.id}/decision`, 'PUT', { decision, reason, version: data.versions[day.date.slice(0, 7)] });
+   onChanged();
    await load();
   }, decision === 'Accepted' ? 'Çalışma günü kabul edildi.' : 'Çalışma günü reddedildi.');
  }
@@ -127,6 +239,7 @@ export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy 
  function approveWeek() {
   run(async () => {
    await api(path + '/approve', 'PUT', { versions: data.versions });
+   onChanged();
    await load();
   }, 'Bu haftanın bekleyen günleri onaylandı.');
  }
@@ -135,30 +248,22 @@ export function WeeklyPlan({ id, week, onWeekChange, run, student, review, busy 
   if (!window.confirm('Düzenlemeye açık günler taslağa alınacak. Devam edilsin mi?')) return;
   run(async () => {
    await api(path + '/withdraw', 'POST', { versions: data.versions });
+   onChanged();
    await load();
   }, 'Düzenlemeye açık günler taslağa alındı.');
  }
 
  return <>
   <section className="card">
-   <div className="sectionhead">
-    <div>
-     <h2>Haftalık çalışma takvimi</h2>
-     <p>Çalışmaya uygun haftalarda 1–3 gün seçin. Yarım gün bir tarih sayılır.</p>
-    </div>
-    <label>Haftaya git<input type="date" value={week} min="2019-12-30" max="2100-12-31"
-     onChange={event => { if (event.target.validity.valid && event.target.value) onWeekChange(mondayOf(event.target.value)); }}/></label>
-   </div>
-   <nav className="week-switcher" aria-label="Hafta seçimi">
-    <button type="button" className="ghost" disabled={week <= '2019-12-30'} onClick={() => onWeekChange(shiftDate(week, -7))}>← Önceki hafta</button>
-    <strong>{dateLabel(week, { day: 'numeric', month: 'long' })} – {dateLabel(dates[6], { day: 'numeric', month: 'long', year: 'numeric' })}</strong>
-    <button type="button" className="ghost" disabled={shiftDate(week, 7) > '2100-12-31'} onClick={() => onWeekChange(shiftDate(week, 7))}>Sonraki hafta →</button>
-   </nav>
+   <h2>Seçili hafta</h2>
+   <strong>{weekLabel(week)}</strong>
+   {student && <p>Çalışmaya uygun haftalarda 1–3 gün seçin. Yarım gün bir tarih sayılır.</p>}
    <div className="calendar-legend" aria-label="Takvim renk açıklamaları">
     <span className="legend-green">Seçili gün</span><span className="legend-red">Tatil / hafta sonu</span>
     <span className="legend-yellow">Ders saati</span><span className="legend-gray">Çalışma seçilmemiş</span>
    </div>
-   {!data && busy && <p role="status">Hafta yükleniyor…</p>}
+   {loadError && <p className="error" role="alert">{loadError}</p>}
+   {!data && !loadError && <p role="status">Hafta yükleniyor…</p>}
    {data && <div className="calendar-scroll"><div className="calendar week-calendar">
     {weekdays.map(label => <b className="dayhead" key={label}>{label}</b>)}
     {dates.map((date, index) => {
