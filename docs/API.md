@@ -10,6 +10,9 @@ Temel URL `http://127.0.0.1:5225/api`. `POST /auth/login` isteği e-posta ve par
 | Yeni dönem katılımı | `POST /students/{id}/participations` |
 | Ders programı ve tatil | `GET/PUT /students/{id}/courses`, `GET/PUT /holidays` |
 | Aylık plan | `GET/PUT /students/{id}/plans/{year}/{month}` |
+| Haftalık plan, taslak ve gönderim | `GET/PUT /students/{id}/plan-weeks/{weekStart}`. `weekStart` pazartesi tarihi (YYYY-AA-GG). |
+| Haftayı geri çekme | `POST /students/{id}/plan-weeks/{weekStart}/withdraw` |
+| Bekleyen günleri toplu onay | `PUT /students/{id}/plan-weeks/{weekStart}/approve`. Danışman ve fakülte yönetimi. |
 | Plan geri çekme ve geçmiş | `POST .../withdraw`, `GET .../history` |
 | Gün kararı | `PUT /plan-days/{dayId}/decision`. Ret kararında gerekçe zorunludur. |
 | İzin talebi ve bakiye | `GET/POST /students/{id}/leaves` |
@@ -18,7 +21,7 @@ Temel URL `http://127.0.0.1:5225/api`. `POST /auth/login` isteği e-posta ve par
 | Yoklama | `GET /students/{id}/attendance?year={y}&month={m}`, `POST .../check-in`, `PUT .../{dayId}` |
 | Görev ve not | `GET/POST /students/{id}/tasks`, `POST .../{taskId}/evaluation` |
 | Devamsızlık bildirimi | `GET/POST /students/{id}/absence-reports`, `POST .../{reportId}/decision` |
-| Döküm ve CSV | `GET /reports/work?year={y}&month={m}&csv={bool}` |
+| Döküm ve CSV | `GET /reports/work?year={y}&month={m}&csv={bool}`. CSV, danışman erişim kapsamını ve diğer mevcut rol kapsamlarını uygular. |
 | Görev dökümü | `GET /reports/tasks?year={y}&month={m}&completed={bool}` |
 | Eşik uyarısı | `GET /reports/warnings` |
 | Fakülte ayarları | `GET/PUT /settings/policy`, `GET/PUT /settings/plan-windows` |

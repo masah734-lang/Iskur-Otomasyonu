@@ -49,13 +49,13 @@ Ortak demo parolası kurulum sırasında belirlenir. `Parola-Sifirla.bat` mevcut
 ## Uygulama akışı
 
 1. Yönetim hesabıyla öğrenci, çalışma birimi ve danışman atamalarını açın. Gerekirse **Kurum yönetimi** ekranından birim, bölüm, personel ve program dönemi ekleyin.
-2. Öğrenci hesabıyla **Ders programım** ekranından dersleri kaydedin. **Aylık çalışma planım** ekranında, ders saatleri gün kutusunun içindeki sarı etiketlerde görünür. Taslağı kaydedip incelemeye gönderin. Yönetim veya danışman her gün için ayrı karar verir.
+2. Öğrenci hesabıyla **Ders programım** ekranından dersleri kaydedin. **Haftalık çalışma planım** ekranında bir gün seçin. Açılan pencerede ders saatlerini ve çalışma seçeneklerini birlikte görebilirsiniz. Haftalık taslağı kaydedin veya haftayı incelemeye gönderin. Yönetim ve danışman tek tek karar verebilir ya da haftanın bekleyen günlerini topluca onaylayabilir.
 3. Öğrenci onaylı bir çalışma tarihi için **İzinlerim** ekranından talep açar. Fakülte yönetimi öğrenciyi seçip **İzin talepleri** ekranından karar verir.
 4. Danışman veya yetkili personel kendi hesabında **Yoklama karekodu → Çalışma birimi → Karekodu göster** yolunu izler. Öğrenci ayrı bir oturumda **Yoklamam** ekranını açar. Yetkilinin ekranındaki kodu kamerayla veya QR görseliyle okur ve **Yoklama ver** düğmesine basar.
 5. Danışman **Görevler** ekranında görev atar, not ekler ve tamamlanma durumunu günceller. **Yoklama ve devamsızlık** ekranındaki bildirimi bölüm başkanı fakülte yönetimine iletebilir.
-6. **Raporlar** ekranında ay, yıl ve diğer filtreleri seçin. Fakülte yönetimi ve bölüm başkanı CSV alabilir. Kimlik ve IBAN sütunları fakülte yönetimi dökümünde bulunur.
+6. **Raporlar** ekranında ay, yıl ve diğer filtreleri seçin. Fakülte yönetimi, bölüm başkanı ve danışman, erişebildikleri öğrenciler için CSV alabilir. Kimlik ve IBAN sütunları fakülte yönetimi dökümünde bulunur.
 
-Sayfalar arasında tarayıcının geri ve ileri düğmeleriyle geçebilirsiniz. Üst menüdeki **Geri dön** düğmesi de bir önceki uygulama sayfasını açar. Çalışma planında seçili ay adres geçmişinde saklanır.
+Sayfalar arasında tarayıcının geri ve ileri düğmeleriyle geçebilirsiniz. Üst menüdeki **Geri dön** düğmesi de bir önceki uygulama sayfasını açar. Çalışma planında seçili hafta adres geçmişinde saklanır.
 
 Demo planları Kasım 2026 dönemine aittir. Canlı yoklama için öğrenciye atanmış birim, o gün için onaylanmış çalışma oturumu ve olası izin kaydının kontrolü gerekir. Karekod Türkiye saatiyle 08.00–08.20 ve 13.30–13.50 arasında açılır, 30 saniyede bir yenilenir. Tek bilgisayarda iki rolü denemek için ikinci tarayıcı penceresinde veya gizli pencerede öğrenci hesabıyla giriş yapıp kodu görsel olarak yükleyebilirsiniz. Başka cihazdan kamera kullanımı için portalın HTTPS üzerinden erişilebilir olması gerekir.
 

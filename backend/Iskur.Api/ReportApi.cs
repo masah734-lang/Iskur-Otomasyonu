@@ -14,7 +14,7 @@ public partial class ApiController
         if (filter.Year is < 2020 or > 2100 || filter.Month is < 1 or > 12 ||
             filter.AttendanceStatus is not (null or "Present" or "Absent" or "OnLeave" or "Pending"))
             return Invalid("Rapor filtrelerini kontrol edin.");
-        if (csv && !Management && !HeadRole) return Forbid();
+        if (csv && !Management && !HeadRole && !AdvisorRole) return Forbid();
 
         var first = new DateOnly(filter.Year, filter.Month ?? 1, 1);
         var last = filter.Month.HasValue ? first.AddMonths(1) : first.AddYears(1);

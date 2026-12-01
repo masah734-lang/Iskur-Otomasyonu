@@ -15,3 +15,11 @@ test('Hatalı ay ve kimlik değerleri yok sayılır', () => {
   page: 'plan', selected: null, month: null, depth: 0
  });
 });
+
+
+test('Haftalık plan adresi Aralık tarihini Kasım pazartesisine bağlar', () => {
+ const hash = routeHash('plan', 7, null, '2026-11-30');
+ assert.equal(hash, '#/plan?ogrenci=7&hafta=2026-11-30');
+ assert.equal(readRoute({ hash: '#/plan?hafta=2026-12-03' }, null).week, '2026-11-30');
+ assert.equal(readRoute({ hash: '#/plan?hafta=2026-02-30' }, null).week, undefined);
+});
