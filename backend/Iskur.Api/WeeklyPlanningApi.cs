@@ -84,10 +84,14 @@ public partial class ApiController
         var holidays = await db.Holidays.AsNoTracking().Where(h => h.Date >= first && h.Date < next)
             .Select(h => new { h.Date, h.Name, h.AfternoonOnly }).ToListAsync();
         var studentsOwnPlan = StudentRole;
+        var planningNote = await db.Assignments.AsNoTracking()
+            .Where(a => a.ParticipationId == id && a.End == null && a.AdvisorId != null)
+            .Select(a => new { text = a.Advisor!.PlanningNote, updatedAt = a.Advisor.PlanningNoteUpdatedAt })
+            .SingleOrDefaultAsync();
 
         return Ok(new
         {
-            holidays,
+            holidays, planningNote,
             examDates = studentsOwnPlan ? await Exams(plan?.Id) : [],
             days = (plan?.Days ?? [])
                 .Where(d => d.Date >= first && d.Date < next && (studentsOwnPlan || IsSubmitted(d)))

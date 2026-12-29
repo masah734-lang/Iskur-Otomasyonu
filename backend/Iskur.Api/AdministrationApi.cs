@@ -13,15 +13,17 @@ public partial class ApiController
     {
         var faculty = await MyFaculty();
         if (!faculty.HasValue) return Forbid();
-        var staff = await db.Users.Where(u => u.FacultyId == faculty)
+        var staffUsers = await db.Users.Where(u => u.FacultyId == faculty)
             .Where(u => db.UserRoles.Any(r => r.UserId == u.Id &&
                 db.Roles.Any(rr => rr.Id == r.RoleId && rr.Name != Roles.Student)))
-            .OrderBy(u => u.FullName).Select(u => new
-            {
-                u.Id, u.FullName, u.Email, u.DepartmentId,
-                role = db.UserRoles.Where(r => r.UserId == u.Id).Join(db.Roles, r => r.RoleId, rr => rr.Id, (r, rr) => rr.Name)
-                    .Where(name => name != Roles.Student).FirstOrDefault()
-            }).ToListAsync();
+            .OrderBy(u => u.FullName).ToListAsync();
+        var staff = new List<object>();
+        foreach (var u in staffUsers)
+        {
+            var membership = await users.GetRolesAsync(u);
+            staff.Add(new { u.Id, u.FullName, u.Email, u.DepartmentId,
+                roles = membership.Where(name => name != Roles.Student).ToArray() });
+        }
         return Ok(new { staff,
             departments = await db.Departments.Where(x => x.FacultyId == faculty).OrderBy(x => x.Name)
                 .Select(x => new { x.Id, x.Name }).ToListAsync(),
@@ -35,13 +37,18 @@ public partial class ApiController
     {
         var faculty = await MyFaculty();
         if (!faculty.HasValue) return Forbid();
-        if (input.Role is not (Roles.Advisor or Roles.Head or Roles.Management) || string.IsNullOrWhiteSpace(input.FullName))
+        if (input.Role is not (Roles.Advisor or Roles.Head or Roles.Deputy or Roles.Management) || string.IsNullOrWhiteSpace(input.FullName))
             return Invalid("Personel adı ve rolü geçersiz.");
-        if (input.Role == Roles.Head && !input.DepartmentId.HasValue || input.DepartmentId.HasValue &&
+        if ((input.Role is Roles.Head or Roles.Deputy) && !input.DepartmentId.HasValue || input.DepartmentId.HasValue &&
             !await db.Departments.AnyAsync(d => d.Id == input.DepartmentId && d.FacultyId == faculty))
             return Invalid("Geçerli bir bölüm seçin.");
 
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockOperation($"Iskur.DepartmentLeadership:{faculty}");
+        if (input.Role == Roles.Head && await db.Users.AnyAsync(u => u.FacultyId == faculty &&
+            u.DepartmentId == input.DepartmentId && db.UserRoles.Any(r => r.UserId == u.Id &&
+                db.Roles.Any(role => role.Id == r.RoleId && role.Name == Roles.Head))))
+            return Invalid("Bu bölümün başkanı zaten var. Bölüm yönetiminden değiştirin.");
         var staff = new User { FullName = input.FullName.Trim(), UserName = input.Email.Trim(),
             Email = input.Email.Trim(), FacultyId = faculty, DepartmentId = input.DepartmentId };
         var result = await users.CreateAsync(staff, input.Password);
@@ -49,9 +56,66 @@ public partial class ApiController
         result = await users.AddToRoleAsync(staff, input.Role);
         if (!result.Succeeded) return Invalid(string.Join(" ", result.Errors.Select(x => x.Description)));
 
+        if (input.Role is Roles.Head or Roles.Deputy)
+        {
+            result = await users.AddToRoleAsync(staff, Roles.Advisor);
+            if (!result.Succeeded) return Invalid(string.Join(" ", result.Errors.Select(x => x.Description)));
+        }
         Log("StaffCreated", staff.Id);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        return Ok();
+    }
+
+    [HttpPut("administration/departments/{departmentId:int}/leadership"), Authorize(Roles = Roles.Management)]
+    public async Task<IActionResult> SetLeadership(int departmentId, LeadershipInput input)
+    {
+        var faculty = await MyFaculty();
+        if (!faculty.HasValue || !await db.Departments.AnyAsync(d => d.Id == departmentId && d.FacultyId == faculty))
+            return Forbid();
+        var deputyIds = input.DeputyIds.Distinct().ToArray();
+        if (deputyIds.Length != input.DeputyIds.Count || deputyIds.Contains(input.HeadId))
+            return Invalid("Aynı kişi hem başkan hem başkan yardımcısı olamaz.");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.LockOperation($"Iskur.DepartmentLeadership:{faculty}");
+        var staff = await db.Users.Where(u => u.FacultyId == faculty && u.DepartmentId == departmentId).ToListAsync();
+        var available = new List<User>();
+        foreach (var user in staff)
+        {
+            var membership = await users.GetRolesAsync(user);
+            if (!membership.Contains(Roles.Student) &&
+                membership.Any(r => r is Roles.Advisor or Roles.Head or Roles.Deputy)) available.Add(user);
+        }
+        var picked = deputyIds.Concat(input.HeadId is null ? Array.Empty<string>() : new[] { input.HeadId });
+        if (picked.Any(id => !available.Any(u => u.Id == id)))
+            return Invalid("Yalnız bu bölümün akademik personeli seçilebilir.");
+
+        foreach (var user in available)
+        {
+            var desired = user.Id == input.HeadId ? Roles.Head : deputyIds.Contains(user.Id) ? Roles.Deputy : null;
+            var roles = await users.GetRolesAsync(user);
+            foreach (var role in new[] { Roles.Head, Roles.Deputy })
+                if (roles.Contains(role) && role != desired)
+                {
+                    var result = await users.RemoveFromRoleAsync(user, role);
+                    if (!result.Succeeded) return Invalid("Önceki yönetim rolü kaldırılamadı.");
+                    Log("DepartmentRoleRemoved", $"{departmentId}:{user.Id}:{role}");
+                }
+            // Academic personnel retain their teaching role when taking or leaving office.
+            if ((desired is not null || roles.Contains(Roles.Head) || roles.Contains(Roles.Deputy)) &&
+                !roles.Contains(Roles.Advisor) && !(await users.AddToRoleAsync(user, Roles.Advisor)).Succeeded)
+                return Invalid("Öğretim elemanı rolü atanamadı.");
+            if (desired is not null && !roles.Contains(desired))
+            {
+                if (!(await users.AddToRoleAsync(user, desired)).Succeeded)
+                    return Invalid("Yönetim rolü atanamadı.");
+                Log("DepartmentRoleGranted", $"{departmentId}:{user.Id}:{desired}");
+            }
+        }
+        Log("DepartmentLeadershipChanged", departmentId);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Ok();
     }
 
@@ -142,3 +206,5 @@ public sealed record StaffInput([Required, StringLength(100)] string FullName, [
 public sealed record OrganizationInput([Required, StringLength(100)] string Name, int? DepartmentId);
 public sealed record PeriodInput([Required, StringLength(100)] string Name, DateOnly Start, DateOnly End);
 public sealed record ParticipationInput(int ProgramPeriodId, int WorkUnitId);
+
+public sealed record LeadershipInput(string? HeadId, [Required] List<string> DeputyIds);

@@ -84,7 +84,7 @@ public partial class ApiController
     }
 
     [HttpGet("students/{id:int}/absence-reports")]
-    [Authorize(Roles = Roles.Advisor + "," + Roles.Head + "," + Roles.Management)]
+    [Authorize(Roles = Roles.Advisor + "," + Roles.Head + "," + Roles.Deputy + "," + Roles.Management)]
     public async Task<IActionResult> AbsenceReports(int id)
     {
         if (!await Can(id)) return Forbid();
@@ -127,7 +127,7 @@ public partial class ApiController
     }
 
     [HttpPost("students/{id:int}/absence-reports/{reportId:int}/decision")]
-    [Authorize(Roles = Roles.Head + "," + Roles.Management)]
+    [Authorize(Roles = Roles.Head + "," + Roles.Deputy + "," + Roles.Management)]
     public async Task<IActionResult> ReviewAbsence(int id, int reportId, AbsenceReview input)
     {
         if (!await Can(id)) return Forbid();

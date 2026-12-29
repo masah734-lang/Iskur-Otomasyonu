@@ -9,24 +9,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Iskur.Api;
 public record LoginDto([Required,EmailAddress]string Email,[Required]string Password);
 public record ProfileDto([Required,StringLength(100)]string FullName,[Required,EmailAddress]string Email,[Required,StringLength(20)]string Phone,[Required,RegularExpression(@"\d{11}")]string NationalId,[Required,RegularExpression(@"TR\d{24}")]string Iban);
-public record StudentDto([Required] ProfileDto Profile,[Required,StringLength(30)]string StudentNumber,int DepartmentId,int RegistrationYear,int ProgramPeriodId,[Required,MinLength(10)]string Password);
+public record StudentDto([Required] ProfileDto Profile,[Required,StringLength(30)]string StudentNumber,int DepartmentId,int RegistrationYear,int ProgramPeriodId);
 public record DayDto(DateOnly Date,string Kind,string? Note);
 public record PlanDto(List<DayDto> Days,bool Submit,string? Version,List<DateOnly>? ExamDates);
 public record CourseDto(int Id,[Required,StringLength(100)]string Name,int DayOfWeek,int StartMinute,int EndMinute);
 public record AssignmentDto(int WorkUnitId,string? AdvisorId);
 public record DecisionDto(string Decision,[StringLength(500)]string? Reason,string Version);
 public record HolidayDto(DateOnly Date,[Required,StringLength(100)]string Name,bool AfternoonOnly);
-[ApiController,Route("api/auth")]
-public class AuthController(SignInManager<User> signIn):ControllerBase {
- [HttpPost("login")]
- public async Task<IResult> Login(LoginDto input){
-  var user=await signIn.UserManager.FindByEmailAsync(input.Email);
-  if(user==null)return Results.Unauthorized();
-  var result=await signIn.CheckPasswordSignInAsync(user,input.Password,true);
-  if(!result.Succeeded)return Results.Unauthorized();
-  return Results.SignIn(await signIn.CreateUserPrincipalAsync(user),authenticationScheme:IdentityConstants.BearerScheme);
- }
-}
 [ApiController,Authorize,Route("api")]
 public partial class ApiController(AppDb db,UserManager<User> users):ControllerBase {
  string Uid=>User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -35,13 +24,13 @@ public partial class ApiController(AppDb db,UserManager<User> users):ControllerB
   var q=db.Participations.AsQueryable();
   if(User.IsInRole(Roles.Student))return q.Where(x=>x.Student.UserId==Uid);
   if(Management)return q.Where(x=>db.Assignments.Any(a=>a.ParticipationId==x.Id&&a.End==null&&a.WorkUnit.FacultyId==db.Users.Where(u=>u.Id==Uid).Select(u=>u.FacultyId).First()));
-  if(User.IsInRole(Roles.Head))return q.Where(x=>db.Assignments.Any(a=>a.ParticipationId==x.Id&&a.End==null&&a.WorkUnit.DepartmentId!=null&&a.WorkUnit.DepartmentId==db.Users.Where(u=>u.Id==Uid).Select(u=>u.DepartmentId).First()));
+  if(HeadRole)return q.Where(x=>db.Assignments.Any(a=>a.ParticipationId==x.Id&&a.End==null&&a.WorkUnit.DepartmentId!=null&&a.WorkUnit.DepartmentId==db.Users.Where(u=>u.Id==Uid).Select(u=>u.DepartmentId).First()));
   if(AdvisorRole)return q.Where(x=>db.Assignments.Any(a=>a.ParticipationId==x.Id&&a.End==null&&a.AdvisorId==Uid));
   return q.Where(x=>false);
  }
  async Task<bool> Can(int id)=>await Scope().AnyAsync(x=>x.Id==id);
  void Log(string action,object id)=>db.Logs.Add(new(){ActorId=Uid,Action=action,Entity=id.ToString()!});
- [HttpGet("me")]public async Task<object> Me(){var u=(await users.FindByIdAsync(Uid))!;return new{u.Id,u.FullName,u.Email,roles=await users.GetRolesAsync(u)};}
+ [HttpGet("me")]public async Task<object> Me(){var u=(await users.FindByIdAsync(Uid))!;return new{u.Id,u.FullName,u.Email,roles=await users.GetRolesAsync(u),activeRole=User.FindFirstValue(ClaimTypes.Role),u.MustChangePassword};}
  [HttpGet("lookups")]public async Task<object> Lookups(){
   var u=(await users.FindByIdAsync(Uid))!;var faculty=u.FacultyId;
   return new{departments=await db.Departments.Where(x=>x.FacultyId==faculty).Select(x=>new{x.Id,x.Name,x.FacultyId}).ToListAsync(),
@@ -83,17 +72,18 @@ public partial class ApiController(AppDb db,UserManager<User> users):ControllerB
   if(dept==null||period==null||input.RegistrationYear<2000||input.RegistrationYear>2100)return BadRequest(new{message="Bölüm, kayıt yılı veya dönem geçersiz."});
   if(await db.Students.AnyAsync(x=>x.StudentNumber==input.StudentNumber||x.NationalId==input.Profile.NationalId))return BadRequest(new{message="Öğrenci numarası veya T.C. kimlik numarası zaten kayıtlı."});
   await using var tx=await db.Database.BeginTransactionAsync();var v=input.Profile;
-  var u=new User{UserName=v.Email,Email=v.Email,FullName=v.FullName,PhoneNumber=v.Phone,FacultyId=manager.FacultyId,DepartmentId=dept.Id};
-  var result=await users.CreateAsync(u,input.Password);if(!result.Succeeded)return BadRequest(new{message=string.Join(" ",result.Errors.Select(e=>e.Description))});
+  var password=AccountSecurity.NewTemporaryPassword();
+  var u=new User{UserName=v.Email,Email=v.Email,FullName=v.FullName,PhoneNumber=v.Phone,FacultyId=manager.FacultyId,DepartmentId=dept.Id,MustChangePassword=true,TemporaryPasswordExpiresAt=Now.AddHours(24)};
+  var result=await users.CreateAsync(u,password);if(!result.Succeeded)return BadRequest(new{message=string.Join(" ",result.Errors.Select(e=>e.Description))});
   result=await users.AddToRoleAsync(u,Roles.Student);if(!result.Succeeded)throw new ArgumentException("Rol atanamadı.");
   var p=new Participation{Student=new(){UserId=u.Id,StudentNumber=input.StudentNumber,NationalId=v.NationalId,Iban=v.Iban,DepartmentId=dept.Id,RegistrationYear=input.RegistrationYear},ProgramPeriodId=period.Id,Start=period.Start,End=period.End};
   db.Participations.Add(p);await db.SaveChangesAsync();
-  var unit=await db.WorkUnits.Where(x=>x.FacultyId==manager.FacultyId)
-   .OrderByDescending(x=>x.Name=="Atama bekliyor").ThenBy(x=>x.Id).FirstOrDefaultAsync();
-  if(unit is null)return Invalid("Öğrenci eklemeden önce bir çalışma birimi tanımlayın.");
-  db.Assignments.Add(new(){ParticipationId=p.Id,WorkUnitId=unit.Id});Log("StudentCreate",p.Id);await db.SaveChangesAsync();await tx.CommitAsync();return Ok(new{p.Id});
+  var unit=await db.WorkUnits.Where(x=>x.FacultyId==manager.FacultyId && x.Name=="Atama bekliyor")
+   .FirstOrDefaultAsync();
+  if(unit is null)return Invalid("Öğrenci eklemeden önce Atama bekliyor adlı fakülte birimini tanımlayın.");
+  db.Assignments.Add(new(){ParticipationId=p.Id,WorkUnitId=unit.Id});Log("StudentCreate",p.Id);await db.SaveChangesAsync();await tx.CommitAsync();Response.Headers.CacheControl="no-store";return Ok(new{p.Id,temporaryPassword=password,expiresAt=u.TemporaryPasswordExpiresAt});
  }
- [HttpPut("students/{id:int}/assignment"),Authorize(Roles=Roles.Management+","+Roles.Head)]
+ [HttpPut("students/{id:int}/assignment"),Authorize(Roles=Roles.Management+","+Roles.Head+","+Roles.Deputy)]
  public async Task<IActionResult> Assign(int id,AssignmentDto input){
   await using var tx=await db.Database.BeginTransactionAsync();await db.LockParticipation(id);
   if(!await Can(id))return Forbid();var me=(await users.FindByIdAsync(Uid))!;

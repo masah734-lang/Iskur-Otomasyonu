@@ -3,10 +3,15 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 namespace Iskur.Api;
 public static class Roles {
- public const string Student="Student", Advisor="Advisor", Head="DepartmentHead", Management="FacultyManagement";
- public static readonly string[] All=[Student,Advisor,Head,Management];
+ public const string Student="Student", Advisor="Advisor", Head="DepartmentHead", Deputy="DepartmentDeputyHead", Management="FacultyManagement";
+ public static readonly string[] All=[Student,Advisor,Head,Deputy,Management];
 }
 public class User:IdentityUser {
+ public bool MustChangePassword {get;set;}
+ public bool TemporaryPasswordConsumed {get;set;}
+ public DateTimeOffset? TemporaryPasswordExpiresAt {get;set;}
+ public string? PlanningNote {get;set;}
+ public DateTimeOffset? PlanningNoteUpdatedAt {get;set;}
  public string FullName {get;set;}="";
  public int? FacultyId {get;set;} public Faculty? Faculty {get;set;}
  public int? DepartmentId {get;set;} public Department? Department {get;set;}
@@ -63,6 +68,7 @@ public partial class AppDb(DbContextOptions<AppDb> options):IdentityDbContext<Us
  public DbSet<Course> Courses=>Set<Course>();public DbSet<Holiday> Holidays=>Set<Holiday>();public DbSet<AuditLog> Logs=>Set<AuditLog>();
  protected override void OnModelCreating(ModelBuilder b) {
   base.OnModelCreating(b);
+  b.Entity<User>().Property(x=>x.PlanningNote).HasMaxLength(1000);
   b.Entity<StudentProfile>().HasIndex(x=>x.UserId).IsUnique();b.Entity<StudentProfile>().HasIndex(x=>x.StudentNumber).IsUnique();b.Entity<StudentProfile>().HasIndex(x=>x.NationalId).IsUnique();
   b.Entity<Participation>().HasIndex(x=>new{x.StudentProfileId,x.ProgramPeriodId}).IsUnique();
   b.Entity<Assignment>().HasIndex(x=>x.ParticipationId).HasFilter("[End] IS NULL").IsUnique();

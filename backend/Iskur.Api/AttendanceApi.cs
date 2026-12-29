@@ -22,7 +22,7 @@ public partial class ApiController
     }
 
     [HttpGet("attendance/qr")]
-    [Authorize(Roles = Roles.Management + "," + Roles.Head + "," + Roles.Advisor)]
+    [Authorize(Roles = Roles.Management + "," + Roles.Head + "," + Roles.Deputy + "," + Roles.Advisor)]
     public async Task<IActionResult> IssueQr(int unitId, [FromServices] IDataProtectionProvider protection)
     {
         var me = await users.FindByIdAsync(Uid);

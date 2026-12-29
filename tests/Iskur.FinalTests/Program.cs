@@ -342,6 +342,77 @@ using (var scope = app.Services.CreateScope())
 }
 Console.WriteLine("PASS: Denetim kayıtları işlem yapan kullanıcıyla SQL Server'da saklanıyor");
 
+// New feature acceptance tests (run against a disposable test database).
+var directory = await Read(management, "/api/administration");
+var personnel = directory.GetProperty("staff").EnumerateArray().ToArray();
+string StaffId(string email) => personnel.Single(x => x.GetProperty("email").GetString() == email).GetProperty("id").GetString()!;
+var originalHead = StaffId("baskan@demo.local");
+var teaching = StaffId("danisman@demo.local");
+await Status(advisor.PutAsJsonAsync($"/api/administration/departments/{departmentId}/leadership",
+    new { headId = originalHead, deputyIds = new[] { teaching } }), HttpStatusCode.Forbidden);
+await Status(management.PutAsJsonAsync($"/api/administration/departments/{departmentId}/leadership",
+    new { headId = originalHead, deputyIds = new[] { teaching } }), HttpStatusCode.OK);
+using var dual = await Login("danisman");
+var dualMe = await Read(dual, "/api/me");
+Assert(dualMe.GetProperty("roles").EnumerateArray().Any(x => x.GetString() == Roles.Deputy), "Başkan yardımcısı rolü atanır");
+await SwitchRole(dual, Roles.Advisor);
+await Status(dual.PostAsJsonAsync("/api/auth/switch-role", new { role = Roles.Management }), HttpStatusCode.Forbidden);
+await Status(dual.PutAsJsonAsync("/api/advisor/planning-note", new { text = "Planları aylık hazırlayın." }), HttpStatusCode.OK);
+var monthView = await Read(student, $"/api/students/{first}/plan-months/2026/11");
+Assert(monthView.GetProperty("planningNote").GetProperty("text").GetString() == "Planları aylık hazırlayın.", "Danışmanın notu öğrenciye gösterilir");
+await Status(dual.PutAsJsonAsync("/api/advisor/planning-note", new { text = "Haftalık hazırlayabilirsiniz." }), HttpStatusCode.OK);
+Assert((await Read(student, $"/api/students/{first}/plan-months/2026/11")).GetProperty("planningNote").GetProperty("text").GetString() == "Haftalık hazırlayabilirsiniz.", "Not güncellenir");
+await Status(dual.PutAsJsonAsync("/api/advisor/planning-note", new { text = "" }), HttpStatusCode.OK);
+Assert((await Read(student, $"/api/students/{first}/plan-months/2026/11")).GetProperty("planningNote").GetProperty("text").ValueKind == JsonValueKind.Null, "Not kaldırılır");
+await SwitchRole(dual, Roles.Deputy);
+Assert((await Read(dual, "/api/me")).GetProperty("activeRole").GetString() == Roles.Deputy, "Aktif rol değişir");
+await Status(dual.GetAsync("/api/advisor/planning-note"), HttpStatusCode.Forbidden);
+await Status(dual.GetAsync("/api/administration"), HttpStatusCode.Forbidden);
+await Status(dual.GetAsync($"/api/students/{third}"), HttpStatusCode.Forbidden);
+await SwitchRole(dual, Roles.Advisor);
+await Status(dual.GetAsync("/api/advisor/planning-note"), HttpStatusCode.OK);
+await Status(management.PutAsJsonAsync($"/api/administration/departments/{departmentId}/leadership",
+    new { headId = originalHead, deputyIds = Array.Empty<string>() }), HttpStatusCode.OK);
+await Status(dual.PostAsJsonAsync("/api/auth/switch-role", new { role = Roles.Deputy }), HttpStatusCode.Forbidden);
+Console.WriteLine("PASS: Çoklu rol, aktif rol, bölüm kapsamı, rol iptali ve danışman notu");
+
+var createdStudent = await Json(await Status(management.PostAsJsonAsync("/api/students", new {
+    profile = new { fullName = "Geçici Parola Testi", email = "temporary.test@demo.local", phone = "05000000000",
+        nationalId = "00000000999", iban = "TR000000000000000000000000" },
+    studentNumber = "202699999", departmentId, registrationYear = 2026, programPeriodId = period
+}), HttpStatusCode.OK));
+var newId = createdStudent.GetProperty("id").GetInt32();
+var temporary = createdStudent.GetProperty("temporaryPassword").GetString()!;
+using var firstLogin = app.CreateClient();
+async Task Authenticate(HttpClient client, string pwd)
+{
+    var response = await Json(await Status(client.PostAsJsonAsync("/api/auth/login", new { email = "temporary.test@demo.local", password = pwd }), HttpStatusCode.OK));
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response.GetProperty("accessToken").GetString());
+}
+await Authenticate(firstLogin, temporary);
+Assert((await Read(firstLogin, "/api/me")).GetProperty("mustChangePassword").GetBoolean(), "İlk girişte parola değişikliği zorunlu");
+await Status(firstLogin.GetAsync("/api/students"), HttpStatusCode.Forbidden);
+using var secondLogin = app.CreateClient();
+await Status(secondLogin.PostAsJsonAsync("/api/auth/login", new { email = "temporary.test@demo.local", password = temporary }), HttpStatusCode.Unauthorized);
+var newPassword = AccountSecurity.NewTemporaryPassword();
+var changed = await Json(await Status(firstLogin.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = temporary, newPassword }), HttpStatusCode.OK));
+await Status(firstLogin.GetAsync("/api/me"), HttpStatusCode.Unauthorized);
+firstLogin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", changed.GetProperty("accessToken").GetString());
+Assert(!(await Read(firstLogin, "/api/me")).GetProperty("mustChangePassword").GetBoolean(), "Parola değişince normal erişim");
+await Authenticate(secondLogin, newPassword);
+await Status(advisor.PostAsync($"/api/students/{newId}/reset-password", null), HttpStatusCode.Forbidden);
+var reset = await Json(await Status(management.PostAsync($"/api/students/{newId}/reset-password", null), HttpStatusCode.OK));
+await Status(firstLogin.GetAsync("/api/me"), HttpStatusCode.Unauthorized);
+await Authenticate(secondLogin, reset.GetProperty("temporaryPassword").GetString()!);
+Assert((await Read(secondLogin, "/api/me")).GetProperty("mustChangePassword").GetBoolean(), "Sıfırlamada zorunlu değişim yeniden başlar");
+Console.WriteLine("PASS: Geçici parola, tek kullanım, erişim engeli, şifre değiştirme ve yetkili sıfırlama");
+
+async Task SwitchRole(HttpClient client, string role)
+{
+    var response = await Json(await Status(client.PostAsJsonAsync("/api/auth/switch-role", new { role }), HttpStatusCode.OK));
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response.GetProperty("accessToken").GetString());
+}
+
 
 int FindStudent(string number) => students.EnumerateArray()
     .Single(row => row.GetProperty("studentNumber").GetString() == number).GetProperty("id").GetInt32();

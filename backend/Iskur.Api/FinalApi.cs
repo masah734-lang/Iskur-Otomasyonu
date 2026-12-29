@@ -9,7 +9,7 @@ public partial class ApiController
     DateTimeOffset Now => HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
     bool StudentRole => User.IsInRole(Roles.Student);
     bool AdvisorRole => User.IsInRole(Roles.Advisor);
-    bool HeadRole => User.IsInRole(Roles.Head);
+    bool HeadRole => User.IsInRole(Roles.Head) || User.IsInRole(Roles.Deputy);
 
     Task<int?> MyFaculty() => db.Users.Where(x => x.Id == Uid).Select(x => x.FacultyId).SingleAsync();
 

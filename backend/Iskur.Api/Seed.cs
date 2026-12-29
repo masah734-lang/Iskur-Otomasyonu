@@ -7,7 +7,7 @@ public static class Seed {
   await DatabaseUpgrade.Run(db);
   await using var tx=await db.Database.BeginTransactionAsync();
   if(await db.Faculties.AnyAsync()){Console.WriteLine("Mevcut fakülte ve öğrenci kayıtları korundu. Demo verisi yeniden eklenmedi.");return;}
-  foreach(var role in Roles.All){var r=await roles.CreateAsync(new(role));if(!r.Succeeded)throw new Exception(string.Join(",",r.Errors.Select(x=>x.Description)));}
+  foreach(var role in Roles.All){if(await roles.RoleExistsAsync(role))continue;var r=await roles.CreateAsync(new(role));if(!r.Succeeded)throw new Exception(string.Join(",",r.Errors.Select(x=>x.Description)));}
   var faculty=new Faculty{Name="Teknoloji Fakültesi"};db.Faculties.Add(faculty);await db.SaveChangesAsync();
   var comp=new Department{Name="Bilgisayar Mühendisliği",FacultyId=faculty.Id};var elec=new Department{Name="Elektrik Elektronik Mühendisliği",FacultyId=faculty.Id};db.Departments.AddRange(comp,elec);await db.SaveChangesAsync();
   var pending=new WorkUnit{Name="Atama bekliyor",FacultyId=faculty.Id};var lab=new WorkUnit{Name="Bilgisayar Laboratuvarı",FacultyId=faculty.Id,DepartmentId=comp.Id};var library=new WorkUnit{Name="Fakülte Kütüphanesi",FacultyId=faculty.Id};db.WorkUnits.AddRange(pending,lab,library);
