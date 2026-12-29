@@ -24,7 +24,6 @@ Temel URL `http://127.0.0.1:5225/api`. `POST /auth/login` isteği e-posta ve par
 | Döküm ve CSV | `GET /reports/work?year={y}&month={m}&csv={bool}`. CSV, danışman erişim kapsamını ve diğer mevcut rol kapsamlarını uygular. |
 | Görev dökümü | `GET /reports/tasks?year={y}&month={m}&completed={bool}` |
 | Eşik uyarısı | `GET /reports/warnings` |
-| Fakülte ayarları | `GET/PUT /settings/policy`, `GET/PUT /settings/plan-windows` |
 | Kurum kayıtları | `GET /administration`, `POST /administration/{staff/departments/units/periods}` |
 
 Plan günleri `Full`, `Morning`, `Afternoon` değerlerini kullanır. Plan güncellemesinde son okunan `version` gönderilir. `examDates` isteğe bağlı tarih dizisidir. İzin başvurusu alanları `start`, `end`, `type`, `reason` ve isteğe bağlı `file` olan multipart formu kullanır. Tarihler ISO `yyyy-MM-dd` biçimindedir.

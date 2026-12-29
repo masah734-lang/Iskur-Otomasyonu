@@ -26,7 +26,7 @@ Kurum ortamında API ve React portalını aynı HTTPS adresi altında sunun. Da�
 - Haftada 1–3 farklı tarih seçilir. Yarım gün haftalık sınırda bir tarih sayılır. Hafta pazartesiden pazara hesaplanır. İki aya yayılan haftada sonraki ayda çalışılabilecek ve planlanabilecek en az bir gün varsa haftalık alt sınır sonraki ayın planı gönderilirken kontrol edilir. Önceki ayın incelemeye gönderilmiş ve reddedilmemiş günleri alt sınırda sayılır. Üç gün üst sınırı iki ayın seçimleri toplamına uygulanır. Tam tatil ve işaretlenen sınav tarihleri haftalık alt sınırın uygun günlerinden çıkarılır.
 - Aylık düzenleme aralığı tanımlıysa aralık günleri dahil uygulanır. Tanım bulunmadığında ay sonu kapanış kabul edilir.
 - Varsayılan mesai 08.00–12.00 ve 13.30–17.00'dır. Öğrenci ilk sabah oturumunda yoklama verdiğinde izinli olmayan ikinci planlı oturum da kabul edilir. Sabah kaçırıldığında öğleden sonra kaydı yalnız ikinci oturumu kapsar.
-- İzin hakkı başlangıçta katılım başına 10 gün, kullanım tam gün için 1 ve yarım gün için 0,5 gündür. Sağlık raporlarının haktan düşümü yönetim ayarına bağlıdır. Talep oluşturulduğundaki kullanım miktarı geçmişte saklanır.
-- Varsayılan 2 gün izin uyarı eşiği ve 3 gün devamsızlık eşiği kurum tarafından değiştirilebilir. Uyarı, idari karar başlatmak için referanstır.
+- İzin hakkı başlangıçta katılım başına 10 gün, kullanım tam gün için 1 ve yarım gün için 0,5 gündür. Sağlık raporlarının haktan düşümü kurumun teknik politika kaydına bağlıdır. Talep oluşturulduğundaki kullanım miktarı geçmişte saklanır.
+- Varsayılan 2 gün izin uyarı eşiği ve 3 gün devamsızlık eşiği kurumun teknik politika kaydıyla belirlenir; uygulama üzerinden düzenlenmez. Uyarı, idari karar başlatmak için referanstır.
 - İş saatleri yoklaması kabul edilen planlı sürelerdir. Fiziksel kalış süresi ve bordro hesabı süreç dışındadır.
 - Sabit ulusal günler örnek veriye eklenir. Dinî bayram ve idari tatil tarihleri fakülte yönetimi tarafından girilir.

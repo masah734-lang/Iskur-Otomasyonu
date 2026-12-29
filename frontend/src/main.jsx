@@ -2,7 +2,7 @@ import React, {useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,getToken,setToken} from './api';
 import './style.css';
-import { Administration, Attendance, Leaves, NewParticipation, QrDisplay, Reports, Settings, Tasks, localToday } from './final';
+import { Administration, Attendance, Leaves, NewParticipation, QrDisplay, Reports, Tasks, localToday } from './final';
 import { formatCourseTime, mondayOf, weeksOfMonth } from './calendar.mjs';
 import { WorkPlan } from './weekly-plan';
 import { readRoute, routeHash } from './navigation.mjs';
@@ -19,7 +19,7 @@ const staffMenu = [
  ['tasks', 'Görevler'], ['reports', 'Raporlar']
 ];
 const managementMenu = [
- ['new', 'Öğrenci ekle'], ['holidays', 'Tatil takvimi'], ['settings', 'Program ayarları'], ['administration', 'Kurum yönetimi']
+ ['new', 'Öğrenci ekle'], ['holidays', 'Tatil takvimi'], ['administration', 'Kurum yönetimi']
 ];
 function menuFor(roles) {
  if (roles.includes('Student')) return studentMenu;
@@ -174,7 +174,6 @@ function App(){
  {page==='qr'&&!student&&<QrDisplay units={look.qrUnits??look.workUnits}/>}
  {page==='reports'&&<Reports id={selected} student={student} management={management} canExport={management||head||advisor} look={look} run={run} busy={busy}/>}
  {page==='password'&&student&&<section className="card"><PasswordForm run={run} busy={busy} onChanged={passwordChanged}/></section>}
- {page==='settings'&&management&&<Settings run={run} busy={busy}/>}
  {page==='administration'&&management&&<Administration run={run} busy={busy} refreshLookups={async()=>setLook(await api('lookups'))}/>}
  {!selected&&needsStudent&&<p>Devam etmek için listeden bir öğrenci seçin.</p>}
  </main><footer>İŞKUR Öğrenci Çalışma Takip Sistemi</footer></div></div>;

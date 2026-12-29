@@ -487,58 +487,6 @@ function Filter({ label, name, options }) {
  </select></label>;
 }
 
-export function Settings({ run, busy }) {
- const [policy, setPolicy] = useState(null);
- const [windows, setWindows] = useState([]);
- async function load() {
-  const [rules, months] = await Promise.all([api('settings/policy'), api('settings/plan-windows')]);
-  setPolicy(rules);
-  setWindows(months);
- }
- useEffect(() => { run(load); }, []);
-
- return <>
-  {policy && <section className="card"><h2>İzin ve devamsızlık kuralları</h2>
-   <form onSubmit={event => {
-    event.preventDefault();
-    run(async () => { await api('settings/policy', 'PUT', policy); await load(); }, 'Kurallar kaydedildi.');
-   }}>
-    <div className="grid2">{[
-     ['leaveDays', 'Katılım başına izin hakkı', 0],
-     ['leaveWarningDays', 'Kalan izin uyarı eşiği', 0],
-     ['absenceWarningDays', 'Devamsızlık uyarı eşiği', 1]
-    ].map(([key, label, min]) => <Field key={key} label={label} type="number" required min={min} max={365}
-     value={policy[key]} onChange={event => setPolicy({ ...policy, [key]: Number(event.target.value) })}/>)}
-    </div>
-    <label className="check"><input type="checkbox" checked={policy.medicalLeaveExempt}
-     onChange={event => setPolicy({ ...policy, medicalLeaveExempt: event.target.checked })}/>
-     Sağlık raporlu izni haktan düşme</label>
-    <button disabled={busy}>Kuralları kaydet</button>
-   </form>
-  </section>}
-  <section className="card"><h2>Aylık plan düzenleme aralığı</h2>
-   <form className="filters" onSubmit={event => {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const [year, month] = values.get('month').split('-').map(Number);
-    run(async () => {
-     await api('settings/plan-windows', 'PUT', { year, month, opens: values.get('opens'), closes: values.get('closes') });
-     await load();
-    }, 'Plan aralığı kaydedildi.');
-   }}>
-    <Field label="Plan ayı" name="month" type="month" defaultValue={localToday().slice(0, 7)} required/>
-    <Field label="Açılış" name="opens" type="date" required/>
-    <Field label="Kapanış" name="closes" type="date" required/>
-    <button disabled={busy}>Aralığı kaydet</button>
-   </form>
-   <DataTable columns={['Plan dönemi', 'Açılış', 'Kapanış']} empty="Özel düzenleme aralığı tanımlanmadı.">
-    {windows.map(row => <tr key={row.year + '/' + row.month}><td>{row.month}/{row.year}</td>
-     <td>{row.opens}</td><td>{row.closes}</td></tr>)}
-   </DataTable>
-  </section>
- </>;
-}
-
 export function Administration({ run, busy, refreshLookups }) {
  const [data, setData] = useState(null);
  const load = async () => setData(await api('administration'));

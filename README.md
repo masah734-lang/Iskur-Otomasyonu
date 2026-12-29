@@ -61,7 +61,7 @@ Demo planları Kasım 2026 dönemine aittir. Canlı yoklama için öğrenciye at
 
 ## Kurallar ve doğrulama
 
-Varsayılan izin hakkı katılım başına 10 gündür. Her onaylı oturum 0,5 gün sayılır. Fakülte yönetimi toplam hakkı, uyarı eşiklerini ve sağlık raporu istisnasını **Program ayarları** üzerinden belirler. Katılımı sonlandırma kararı yetkili kullanıcı tarafından gerekçesiyle kaydedilir. Raporlanan çalışma saatleri kabul edilen oturumların süresidir. Ödeme hesabı kurum kurallarına bağlıdır.
+Varsayılan izin hakkı katılım başına 10 gündür. Her onaylı oturum 0,5 gün sayılır. İzin hakkı, uyarı eşikleri, sağlık raporu istisnası ve plan düzenleme aralıkları kurum tarafından sağlanan teknik verilerden veya sistem varsayılanlarından okunur; uygulama içinden değiştirilemez. Katılımı sonlandırma kararı yetkili kullanıcı tarafından gerekçesiyle kaydedilir. Raporlanan çalışma saatleri kabul edilen oturumların süresidir. Ödeme hesabı kurum kurallarına bağlıdır.
 
 - [Teknik rehber, yedekleme ve kurum kararları](docs/Teknik_Rehber.md)
 - [Kabul senaryoları ve çalıştırma komutları](docs/Kabul_Testleri.md)

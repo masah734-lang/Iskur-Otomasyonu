@@ -66,8 +66,27 @@ Assert((await Read(management, "/api/students?year=2025&month=11")).GetArrayLeng
 Console.WriteLine("PASS: Öğrenci profili kaydı ve ay/yıl ile bölüm filtreleri");
 
 
+// İŞKUR kuralları uygulama içinden değiştirilemez. Test için kurum verisini doğrudan hazırlıyoruz.
 await Status(management.PutAsJsonAsync("/api/settings/policy", new
-    { leaveDays = 10, leaveWarningDays = 2, absenceWarningDays = 1, medicalLeaveExempt = false }), HttpStatusCode.OK);
+    { leaveDays = 10, leaveWarningDays = 2, absenceWarningDays = 1, medicalLeaveExempt = false }), HttpStatusCode.NotFound);
+await Status(management.GetAsync("/api/settings/policy"), HttpStatusCode.NotFound);
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+    var faculty = await db.Assignments.Where(x => x.ParticipationId == first && x.End == null)
+        .Select(x => x.WorkUnit.FacultyId).SingleAsync();
+    var policy = await db.Set<FacultyPolicy>().FindAsync(faculty);
+    if (policy is null)
+    {
+        policy = FinalRules.DefaultPolicy(faculty);
+        db.Add(policy);
+    }
+    policy.LeaveDays = 10;
+    policy.LeaveWarningDays = 2;
+    policy.AbsenceWarningDays = 1;
+    policy.MedicalLeaveExempt = false;
+    await db.SaveChangesAsync();
+}
 foreach (var id in new[] { first, second })
     foreach (var date in new[] { "2026-11-02", "2026-11-04" })
         await ApproveDay(id, date);
@@ -309,7 +328,23 @@ Assert(plan.GetProperty("examDates").GetArrayLength() == 1, "Sınav istisnasın�
 await Status(student.PostAsJsonAsync(december + "/withdraw", plan.GetProperty("version").GetString()), HttpStatusCode.OK);
 Assert((await Read(student, december + "/history")).GetArrayLength() == 1, "Plan geçmişinin korunması");
 await Status(management.PutAsJsonAsync("/api/settings/plan-windows", new
-    { year = 2026, month = 12, opens = "2026-12-01", closes = "2026-12-20" }), HttpStatusCode.OK);
+    { year = 2026, month = 12, opens = "2026-12-01", closes = "2026-12-20" }), HttpStatusCode.NotFound);
+await Status(management.GetAsync("/api/settings/plan-windows"), HttpStatusCode.NotFound);
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+    var faculty = await db.Assignments.Where(x => x.ParticipationId == first && x.End == null)
+        .Select(x => x.WorkUnit.FacultyId).SingleAsync();
+    var window = await db.Set<PlanWindow>().FindAsync(faculty, 2026, 12);
+    if (window is null)
+    {
+        window = new PlanWindow { FacultyId = faculty, Year = 2026, Month = 12 };
+        db.Add(window);
+    }
+    window.Opens = new DateOnly(2026, 12, 1);
+    window.Closes = new DateOnly(2026, 12, 20);
+    await db.SaveChangesAsync();
+}
 await Status(student.PutAsJsonAsync(december, new { submit = false,
     days = new[] { new { date = "2026-12-01", kind = "Morning" } } }), HttpStatusCode.BadRequest);
 Console.WriteLine("PASS: Haftalık alt sınır, sınav günü, plan geçmişi ve düzenleme aralığı");
