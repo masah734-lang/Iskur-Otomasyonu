@@ -53,8 +53,8 @@ public partial class ApiController
                     let dailyRecord = daily.GetValueOrDefault(day.Id)
                     let assignment = dailyRecord is not null
                         ? assignments.FirstOrDefault(a => a.Id == dailyRecord.AssignmentId)
-                        : assignments.LastOrDefault(a => a.Start <= onDate && (a.End == null || onDate < a.End))
-                            ?? assignments.FirstOrDefault()
+                        : (assignments.LastOrDefault(a => a.Start <= onDate && (a.End == null || onDate < a.End))
+                            ?? assignments.FirstOrDefault())
                     where assignment is not null &&
                         (!filter.WorkUnitId.HasValue || assignment.WorkUnitId == filter.WorkUnitId) &&
                         (filter.AdvisorId is null || assignment.AdvisorId == filter.AdvisorId)

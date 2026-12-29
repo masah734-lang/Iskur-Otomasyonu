@@ -63,7 +63,7 @@ public static class FinalRules
         DateTimeOffset now, DateOnly date, string kind)
     {
         if (recorded is not null) return recorded.Status;
-        if (daily?.CheckInAt is not null && daily.CheckOutAt is not null) return CheckInStatus.Present;
+        if (daily is { CheckInAt: not null, CheckOutAt: not null }) return CheckInStatus.Present;
         if (daily?.CheckOutAt is not null) return CheckInStatus.Incomplete;
         if (now < ExitCloses(date, kind))
             return daily?.CheckInAt is not null ? CheckInStatus.CheckedIn : null;
