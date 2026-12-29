@@ -3,7 +3,21 @@ using Microsoft.EntityFrameworkCore;
 namespace Iskur.Api;
 
 public enum WorkSlot { Morning, Afternoon }
-public enum CheckInStatus { Present, Absent, OnLeave }
+// Preserve existing enum values in persisted SlotAttendance rows.
+public enum CheckInStatus { Present, Absent, OnLeave, CheckedIn, Incomplete }
+public enum PunchPhase { Entry, Exit }
+public readonly record struct QrWindow(WorkSlot Slot, PunchPhase Phase);
+
+// One daily pair per approved plan day, even for full-day work.
+public sealed class DailyAttendance
+{
+    public int PlanDayId { get; set; }
+    public PlanDay PlanDay { get; set; } = null!;
+    public int AssignmentId { get; set; }
+    public Assignment Assignment { get; set; } = null!;
+    public DateTimeOffset? CheckInAt { get; set; }
+    public DateTimeOffset? CheckOutAt { get; set; }
+}
 
 public sealed class SlotAttendance
 {
@@ -132,6 +146,12 @@ public partial class AppDb
 {
     internal static void ConfigureFinal(ModelBuilder model)
     {
+        model.Entity<DailyAttendance>().HasKey(x => x.PlanDayId);
+        model.Entity<DailyAttendance>().Property(x => x.PlanDayId).ValueGeneratedNever();
+        model.Entity<DailyAttendance>().HasOne(x => x.PlanDay).WithOne()
+            .HasForeignKey<DailyAttendance>(x => x.PlanDayId);
+        model.Entity<DailyAttendance>().ToTable("DailyAttendance", t => t.HasCheckConstraint("CK_DailyAttendance_Punches",
+            "([CheckInAt] IS NOT NULL OR [CheckOutAt] IS NOT NULL) AND ([CheckInAt] IS NULL OR [CheckOutAt] IS NULL OR [CheckInAt] <= [CheckOutAt])"));
         model.Entity<SlotAttendance>().HasKey(x => new { x.PlanDayId, x.Slot });
         model.Entity<LeaveSlot>().HasKey(x => new { x.LeaveRequestId, x.PlanDayId, x.Slot });
         model.Entity<LeaveSlot>().Property(x => x.ChargedDays).HasPrecision(5, 2);

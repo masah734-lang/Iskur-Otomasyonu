@@ -9,7 +9,8 @@ export const localToday = () => new Intl.DateTimeFormat('sv-SE', {
 
 const statusNames = {
  Pending: 'Bekliyor', Approved: 'Onaylandı', Rejected: 'Reddedildi', Cancelled: 'İptal edildi',
- Present: 'Geldi', Absent: 'Gelmedi', OnLeave: 'İzinli',
+ Present: 'Tamamlandı', Absent: 'Devamsız', OnLeave: 'İzinli',
+ CheckedIn: 'Giriş yapıldı · çıkış bekleniyor', Incomplete: 'Eksik yoklama', Entry: 'Giriş', Exit: 'Çıkış',
  Reported: 'Bölüm başkanına iletildi', Forwarded: 'Fakülteye iletildi', Closed: 'Kapatıldı',
  Terminated: 'Katılım sonlandırıldı', Morning: 'Sabah', Afternoon: 'Öğleden sonra',
  Created: 'Atandı', Status: 'Durum değişti', Note: 'Not eklendi'
@@ -200,7 +201,7 @@ export function QrDisplay({ units }) {
 
  return <section className="card"><h2>Dinamik yoklama karekodu</h2>
   <p>Birimini seçip <strong>Karekodu göster</strong> düğmesine bas. Öğrencinin <strong>Yoklamam</strong> ekranındaki kamerayla okutabilmesi için bu sayfayı açık tut.</p>
-  <p>Kod, Türkiye saatiyle <strong>08.00–08.20</strong> ve <strong>13.30–13.50</strong> arasında görüntülenir. Her 30 saniyede bir yenilenir.</p>
+  <p>Giriş: <strong>08.00–08.20</strong> / <strong>13.30–13.50</strong>; çıkış: <strong>12.00–12.20</strong> / <strong>17.00–17.20</strong> (Türkiye saati). Karekod her 30 saniyede bir yenilenir.</p>
   {units.length===0&&<p className="status-warning">Bu hesapla karekod açabileceğin bir çalışma birimi bulunamadı.</p>}
   <div className="actions">
    <label>Çalışma birimi<select value={unit} onChange={event => { setCode(null); setError(''); setUnit(event.target.value); }}>
@@ -212,8 +213,8 @@ export function QrDisplay({ units }) {
   </div>
   {error && <p role="status" className="status-warning">{error}</p>}
   {code && <div className="qr-result">
-   <img width="300" height="300" src={code.image} alt={statusNames[code.slot] + ' yoklama karekodu'}/>
-   <p>{statusNames[code.slot]} · {dateTime(code.expiresAt)} saatine kadar geçerli</p>
+   <img width="300" height="300" src={code.image} alt={statusNames[code.slot] + ' ' + statusNames[code.phase] + ' karekodu'}/>
+   <p><strong>{statusNames[code.phase]} karekodu</strong> · {statusNames[code.slot]} · {dateTime(code.expiresAt)} saatine kadar geçerli</p>
   </div>}
  </section>;
 }
@@ -259,19 +260,20 @@ export function Attendance({ id, student, management, advisor, head, run, busy }
    <ol className="qr-guide">
     <li>Danışmanın veya yetkili personel kendi hesabında <strong>Yoklama karekodu</strong> menüsünden çalışma birimin için kodu açar.</li>
     <li>Yetkilinin ekranındaki kodu kameraya göster veya <strong>Karekod görseli</strong> alanından görseli seç.</li>
-    <li>Kod okunduğunda <strong>Yoklama ver</strong> düğmesine bas. Kodun süresi dolarsa güncel kodu yeniden okut.</li>
+    <li>Kod okunduğunda <strong>Yoklama ver</strong> düğmesine bas. Giriş ve çıkışın ikisi de kaydedilmelidir.</li>
+    <li>Sabah: 08.00–08.20 / 12.00–12.20; öğleden sonra: 13.30–13.50 / 17.00–17.20; tam gün: 08.00–08.20 / 17.00–17.20. Tam gün için öğle arasında tekrar okutma yoktur.</li>
    </ol>
    <Scanner onCode={code=>{setToken(code);setScanned(true);}}/>
    {scanned&&<p role="status" className="success">Karekod okundu. Yoklamayı kaydetmek için Yoklama ver düğmesine bas.</p>}
    <form className="filters" onSubmit={event => {
     event.preventDefault();
     run(async () => {
-     await api(path + '/check-in', 'POST', { token: token.trim() });
+     await api(path + '/scan', 'POST', { token: token.trim() });
      setToken('');
      setScanned(false);
      const current = localToday().slice(0, 7);
      if (current === month) await load(); else setMonth(current);
-    }, 'Yoklama kaydedildi.');
+    }, 'Giriş veya çıkış okutması kaydedildi. Günlük durumu aşağıdan kontrol edebilirsiniz.');
    }}>
     <Field label="Karekod içeriği" value={token} onChange={event => {setToken(event.target.value);setScanned(false);}} maxLength={2048} required/>
     <button disabled={busy || !token.trim()}>Yoklama ver</button>
@@ -281,19 +283,30 @@ export function Attendance({ id, student, management, advisor, head, run, busy }
    {data && <p>Planlanan {duration(data.plannedMinutes)} · Gerçekleşen {duration(data.actualMinutes)}</p>}</div>
    <Field label="Ay / yıl" type="month" value={month} onChange={event => { if (event.target.value) setMonth(event.target.value); }}/>
   </div>
-   <DataTable columns={['Tarih', 'Oturum', 'Durum', 'İşlem']} empty="Bu ay onaylanmış çalışma oturumu yok.">
-    {(data?.rows || []).map(row => <tr key={row.planDayId + row.slot}>
-     <td>{row.date}</td><td>{statusNames[row.slot]} · {duration(row.minutes)}</td>
-     <td><span className="badge">{statusNames[row.status]}</span>{row.recordedAt && <small>{dateTime(row.recordedAt)}</small>}</td>
-     <td><div className="actions">
-      {management && !['OnLeave', 'Pending'].includes(row.status) && <button className="ghost" disabled={busy}
-       onClick={() => mark(row, row.status === 'Present' ? 'Absent' : 'Present')}>
-       {row.status === 'Present' ? 'Gelmedi işaretle' : 'Geldi işaretle'}
-      </button>}
-      {advisor && row.status === 'Absent' && !reports.some(item => item.date === row.date) &&
-       <button className="ghost" disabled={busy} onClick={() => mark(row, 'Report')}>Devamsızlığı bildir</button>}
-     </div></td>
-    </tr>)}
+   <p className="muted">Giriş ve çıkış saatleri günlük kayıttır; tam gün için iki oturum aynı iki okutmayı paylaşır. Yalnız iki okutma doğrulandığında veya gerekçeli yetkili düzeltmesi yapıldığında yeni çalışma süresi gerçekleşen süreye eklenir.</p>
+   <DataTable columns={['Tarih', 'Oturum', 'Günlük giriş', 'Günlük çıkış', 'Durum', 'İşlem']} empty="Bu ay onaylanmış çalışma oturumu yok.">
+    {(data?.rows || []).map((row, index, rows) => {
+     const first = index === 0 || rows[index - 1].planDayId !== row.planDayId;
+     const span = rows[index + 1]?.planDayId === row.planDayId ? 2 : 1;
+     return <tr key={row.planDayId + row.slot}>
+      {first && <td rowSpan={span}>{row.date}</td>}
+      <td>{statusNames[row.slot]} · {duration(row.minutes)}</td>
+      {first && <td rowSpan={span}>{dateTime(row.checkInAt)}</td>}
+      {first && <td rowSpan={span}>{dateTime(row.checkOutAt)}</td>}
+      <td><span className="badge">{statusNames[row.status]}</span>
+       {row.source === 'Manual' && <small>Yetkili düzeltmesi · {dateTime(row.recordedAt)}</small>}
+       {['DirectQr', 'DailyQr'].includes(row.source) && <small>Önceki tek okutmalı kayıt · {dateTime(row.recordedAt)}</small>}
+      </td>
+      <td><div className="actions">
+       {management && row.canCorrect && <button className="ghost" disabled={busy}
+        onClick={() => mark(row, row.status === 'Present' ? 'Absent' : 'Present')}>
+        {row.status === 'Present' ? 'Gelmedi işaretle' : 'Geldi işaretle'}
+       </button>}
+       {advisor && row.canCorrect && ['Absent', 'Incomplete'].includes(row.status) && !reports.some(item => item.date === row.date) &&
+        <button className="ghost" disabled={busy} onClick={() => mark(row, 'Report')}>Yoklama sorunu bildir</button>}
+      </div></td>
+     </tr>;
+    })}
    </DataTable>
   </section>
   {!student && <section className="card"><h2>Devamsızlık bildirimleri</h2>
@@ -440,20 +453,20 @@ export function Reports({ id, student, management, canExport, look, run, busy })
      <Filter label="Program durumu" name="active" options={[{ id: 'true', name: 'Aktif' }, { id: 'false', name: 'Pasif' }]}/>
      <Filter label="Görev durumu" name="completed" options={[{ id: 'true', name: 'Tamamlandı' }, { id: 'false', name: 'Tamamlanmadı' }]}/>
     </>}
-    <Filter label="Yoklama durumu" name="attendanceStatus" options={['Pending', 'Present', 'Absent', 'OnLeave'].map(id => ({ id, name: statusNames[id] }))}/>
+    <Filter label="Yoklama durumu" name="attendanceStatus" options={['Pending', 'CheckedIn', 'Present', 'Incomplete', 'Absent', 'OnLeave'].map(id => ({ id, name: statusNames[id] }))}/>
     <button type="submit" disabled={busy || loadingWork}>{loadingWork ? 'Rapor getiriliyor…' : 'Raporu getir'}</button>
     {canExport && <button type="button" className="ghost" disabled={busy || !work.query} onClick={() =>
      run(() => download('reports/work?' + work.query + '&csv=true', 'Iskur-Calisma.csv'))}>CSV indir</button>}
    </form>
    <ReportResult result={work} empty={`${work.label} döneminde bu filtrelere uyan onaylı çalışma günü bulunamadı.`}>
-    {rows => <DataTable columns={['Öğrenci', 'Ay', 'Görev yeri', 'Planlanan', 'Gerçekleşen', 'İzinli / devamsız gün']}>
+    {rows => <DataTable columns={['Öğrenci', 'Ay', 'Görev yeri', 'Planlanan', 'Gerçekleşen', 'İzinli / devamsız / eksik gün']}>
     {rows.map((row, index) => <tr key={index}>
      <td><strong>{row.fullName}</strong><small>{row.studentNumber} · {row.department}</small>
       {management && <small>{row.nationalId} · {row.iban}</small>}</td>
      <td>{row.month}/{row.year}</td><td>{row.unit}<small>{row.advisor}</small></td>
      <td>{row.plannedDates.length} gün · {duration(row.plannedMinutes)}<small>{row.plannedDates.map(d => d.slice(8)).join(', ')}</small></td>
      <td>{row.actualDates.length} gün · {duration(row.actualMinutes)}<small>{row.actualDates.map(d => d.slice(8)).join(', ')}</small></td>
-     <td>{row.leaveDays} / {row.absentDays}</td>
+     <td>{row.leaveDays} / {row.absentDays} / {row.incompleteDays}</td>
     </tr>)}
    </DataTable>}
    </ReportResult>
@@ -469,11 +482,11 @@ export function Reports({ id, student, management, canExport, look, run, busy })
   </section>}
   {management && <section className="card"><h2>İzin ve devamsızlık uyarıları</h2>
    <ReportResult result={warnings} empty="Eşik uyarısı bulunan öğrenci yok.">
-   {rows => <DataTable columns={['Öğrenci', 'Kalan izin', 'Bekleyen izin', 'Devamsızlık', 'Uyarı']}>
+   {rows => <DataTable columns={['Öğrenci', 'Kalan izin', 'Bekleyen izin', 'Devamsızlık', 'Eksik yoklama', 'Uyarı']}>
     {rows.map(row => <tr key={row.id}>
      <td>{row.fullName}<small>{row.studentNumber}</small></td><td>{row.remaining} gün</td>
-     <td>{row.pending} gün</td><td>{row.absent} gün</td>
-     <td>{[row.leaveWarning && 'İzin eşiği', row.absenceWarning && 'Devamsızlık eşiği'].filter(Boolean).join(' · ')}</td>
+     <td>{row.pending} gün</td><td>{row.absent} gün</td><td>{row.incomplete} gün</td>
+     <td>{[row.leaveWarning && 'İzin eşiği', row.absenceWarning && 'Devamsızlık eşiği', row.incomplete > 0 && 'Eksik yoklama incelenmeli'].filter(Boolean).join(' · ')}</td>
     </tr>)}
    </DataTable>}
    </ReportResult>

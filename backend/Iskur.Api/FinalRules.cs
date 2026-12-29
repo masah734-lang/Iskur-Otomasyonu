@@ -35,8 +35,40 @@ public static class FinalRules
         _ => throw new ArgumentException("Çalışma türü geçersiz.")
     };
 
-    public static CheckInStatus? StatusAt(SlotAttendance? recorded, DateTimeOffset now, DateOnly date, WorkSlot slot) =>
-        recorded?.Status ?? (now >= StartOf(date, slot).AddMinutes(20) ? CheckInStatus.Absent : null);
+    public const int QrWindowMinutes = 20;
+
+    public static QrWindow? ActiveQrWindow(DateTimeOffset now, DateOnly date)
+    {
+        foreach (var slot in Enum.GetValues<WorkSlot>())
+        {
+            var entry = StartOf(date, slot);
+            if (now >= entry && now < entry.AddMinutes(QrWindowMinutes)) return new QrWindow(slot, PunchPhase.Entry);
+            var exit = EndOf(date, slot);
+            if (now >= exit && now < exit.AddMinutes(QrWindowMinutes)) return new QrWindow(slot, PunchPhase.Exit);
+        }
+        return null;
+    }
+
+    public static bool MatchesPlan(string kind, QrWindow window)
+    {
+        var slots = Slots(kind);
+        return window.Slot == (window.Phase == PunchPhase.Entry ? slots[0] : slots[^1]);
+    }
+
+    public static DateTimeOffset ExitCloses(DateOnly date, string kind) =>
+        EndOf(date, Slots(kind)[^1]).AddMinutes(QrWindowMinutes);
+
+    // Historical or reasoned manual slot records are preserved, not converted into fabricated QR times.
+    public static CheckInStatus? StatusAt(SlotAttendance? recorded, DailyAttendance? daily,
+        DateTimeOffset now, DateOnly date, string kind)
+    {
+        if (recorded is not null) return recorded.Status;
+        if (daily?.CheckInAt is not null && daily.CheckOutAt is not null) return CheckInStatus.Present;
+        if (daily?.CheckOutAt is not null) return CheckInStatus.Incomplete;
+        if (now < ExitCloses(date, kind))
+            return daily?.CheckInAt is not null ? CheckInStatus.CheckedIn : null;
+        return daily?.CheckInAt is not null ? CheckInStatus.Incomplete : CheckInStatus.Absent;
+    }
 
     public static int QrPeriodSeconds => 30;
 

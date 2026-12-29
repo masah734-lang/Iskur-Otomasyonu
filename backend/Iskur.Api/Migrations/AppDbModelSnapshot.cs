@@ -276,6 +276,30 @@ namespace Iskur.Api.Migrations
                     b.ToTable("CourseRevision");
                 });
 
+            modelBuilder.Entity("Iskur.Api.DailyAttendance", b =>
+                {
+                    b.Property<int>("PlanDayId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssignmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("CheckInAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CheckOutAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("PlanDayId");
+
+                    b.HasIndex("AssignmentId");
+
+                    b.ToTable("DailyAttendance", t =>
+                        {
+                            t.HasCheckConstraint("CK_DailyAttendance_Punches", "([CheckInAt] IS NOT NULL OR [CheckOutAt] IS NOT NULL) AND ([CheckInAt] IS NULL OR [CheckOutAt] IS NULL OR [CheckInAt] <= [CheckOutAt])");
+                        });
+                });
+
             modelBuilder.Entity("Iskur.Api.Department", b =>
                 {
                     b.Property<int>("Id")
@@ -1214,6 +1238,25 @@ namespace Iskur.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Participation");
+                });
+
+            modelBuilder.Entity("Iskur.Api.DailyAttendance", b =>
+                {
+                    b.HasOne("Iskur.Api.Assignment", "Assignment")
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Iskur.Api.PlanDay", "PlanDay")
+                        .WithOne()
+                        .HasForeignKey("Iskur.Api.DailyAttendance", "PlanDayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
+
+                    b.Navigation("PlanDay");
                 });
 
             modelBuilder.Entity("Iskur.Api.Department", b =>

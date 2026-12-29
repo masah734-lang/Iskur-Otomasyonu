@@ -82,7 +82,8 @@ public partial class ApiController
             (x.Request.Status == "Pending" || x.Request.Status == "Approved"));
         if (alreadyRequested) return Changed("Bu aralıkta bekleyen veya onaylanmış izin bulunmaktadır.");
 
-        if (await db.Set<SlotAttendance>().AnyAsync(x => dayIds.Contains(x.PlanDayId) && x.Status == CheckInStatus.Present))
+        if (await db.Set<DailyAttendance>().AnyAsync(x => dayIds.Contains(x.PlanDayId)) ||
+            await db.Set<SlotAttendance>().AnyAsync(x => dayIds.Contains(x.PlanDayId) && x.Status == CheckInStatus.Present))
             return Invalid("Yoklaması alınmış güne izin talebi oluşturulamaz.");
 
         var policy = await Policy(await ParticipationFaculty(id));
@@ -157,6 +158,8 @@ public partial class ApiController
                 return Changed("Talep kalan izin hakkını aşıyor.");
 
             var ids = slots.Select(x => x.PlanDayId).Distinct().ToList();
+            if (await db.Set<DailyAttendance>().AnyAsync(x => ids.Contains(x.PlanDayId)))
+                return Changed("Giriş veya çıkış okutması bulunan güne izin onaylanamaz.");
             var records = (await db.Set<SlotAttendance>().Where(x => ids.Contains(x.PlanDayId)).ToListAsync())
                 .ToDictionary(x => (x.PlanDayId, x.Slot));
             if (slots.Any(x => records.TryGetValue((x.PlanDayId, x.Slot), out var attendance) &&

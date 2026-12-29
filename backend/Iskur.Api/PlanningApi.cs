@@ -35,7 +35,8 @@ public partial class ApiController
     async Task<bool> HasRecordedActivity(IEnumerable<int> ids)
     {
         var keys = ids.ToArray();
-        return await db.Set<SlotAttendance>().AnyAsync(x => keys.Contains(x.PlanDayId)) ||
+        return await db.Set<DailyAttendance>().AnyAsync(x => keys.Contains(x.PlanDayId)) ||
+            await db.Set<SlotAttendance>().AnyAsync(x => keys.Contains(x.PlanDayId)) ||
             await db.Set<LeaveSlot>().AnyAsync(x => keys.Contains(x.PlanDayId)) ||
             await db.Set<AbsenceReport>().AnyAsync(x => keys.Contains(x.PlanDayId));
     }

@@ -127,10 +127,20 @@ Assert(taskReport.GetArrayLength() == 1 && taskReport[0].GetProperty("assessment
 Console.WriteLine("PASS: Görev ataması, değerlendirme, öğrenci görünümü ve danışman raporu");
 
 var qrPath = $"/api/attendance/qr?unitId={unit}";
-var punchPath = $"/api/students/{first}/attendance/check-in";
+var punchPath = $"/api/students/{first}/attendance/scan";
+using var secondStudent = await Login("ogrenci2");
+var secondPunchPath = $"/api/students/{second}/attendance/scan";
 time.Current = Istanbul(2026, 11, 2, 13, 30, 5);
 var leaveToken = (await Read(advisor, qrPath)).GetProperty("token").GetString();
 await Status(student.PostAsJsonAsync(punchPath, new { token = leaveToken }), HttpStatusCode.Conflict);
+await Status(secondStudent.PostAsJsonAsync(secondPunchPath, new { token = leaveToken }), HttpStatusCode.OK);
+var halfEntry = await Read(secondStudent, $"/api/students/{second}/attendance?year=2026&month=11");
+Assert(halfEntry.GetProperty("actualMinutes").GetInt32() == 0, "Yarım gün yalnız giriş süre kazandırmaz");
+time.Current = Istanbul(2026, 11, 2, 17, 0, 5);
+var halfExit = (await Read(advisor, qrPath)).GetProperty("token").GetString();
+await Status(secondStudent.PostAsJsonAsync(secondPunchPath, new { token = halfExit }), HttpStatusCode.OK);
+var halfComplete = await Read(secondStudent, $"/api/students/{second}/attendance?year=2026&month=11");
+Assert(halfComplete.GetProperty("actualMinutes").GetInt32() == 210, "Öğleden sonra giriş ve çıkış birlikte tamamlanır");
 time.Current = Istanbul(2026, 11, 4, 8, 0, 5);
 var firstToken = (await Read(advisor, qrPath)).GetProperty("token").GetString();
 time.Current = Istanbul(2026, 11, 4, 8, 0, 30);
@@ -140,14 +150,44 @@ var newToken = (await Read(advisor, qrPath)).GetProperty("token").GetString();
 await Status(student.PostAsJsonAsync(punchPath, new { token = newToken }), HttpStatusCode.OK);
 await Status(student.PostAsJsonAsync(punchPath, new { token = newToken }), HttpStatusCode.Conflict);
 var attendance = await Read(student, $"/api/students/{first}/attendance?year=2026&month=11");
-Assert(attendance.GetProperty("actualMinutes").GetInt32() == 450, "Tam gün QR");
-Assert(attendance.GetProperty("rows").EnumerateArray().Any(row => row.GetProperty("source").GetString() == "DailyQr"), "Öğleden sonra aktarımı");
+Assert(attendance.GetProperty("actualMinutes").GetInt32() == 0, "Tam gün girişte süre tamamlanmaz");
+Assert(attendance.GetProperty("rows").EnumerateArray().Where(row => row.GetProperty("date").GetString() == "2026-11-04")
+    .All(row => row.GetProperty("status").GetString() == "CheckedIn" &&
+        row.GetProperty("checkInAt").ValueKind == JsonValueKind.String && row.GetProperty("checkOutAt").ValueKind == JsonValueKind.Null),
+    "İki oturum aynı günlük girişi gösterir, çıkış beklenir");
 time.Current = Istanbul(2026, 11, 4, 8, 20, 0);
 await Status(advisor.GetAsync(qrPath), HttpStatusCode.Conflict);
-Console.WriteLine("PASS: 30 saniye, ilk 20 dakika, izin, mükerrer ve tam gün QR");
+time.Current = Istanbul(2026, 11, 4, 12, 0, 5);
+var lunchExit = (await Read(advisor, qrPath)).GetProperty("token").GetString();
+await Status(student.PostAsJsonAsync(punchPath, new { token = lunchExit }), HttpStatusCode.BadRequest);
+time.Current = Istanbul(2026, 11, 4, 13, 30, 5);
+var lunchEntry = (await Read(advisor, qrPath)).GetProperty("token").GetString();
+await Status(student.PostAsJsonAsync(punchPath, new { token = lunchEntry }), HttpStatusCode.BadRequest);
+time.Current = Istanbul(2026, 11, 4, 17, 0, 5);
+var exitReply = await Read(advisor, qrPath);
+Assert(exitReply.GetProperty("phase").GetString() == "Exit", "Çıkış QR ayrı faz");
+var exitToken = exitReply.GetProperty("token").GetString();
+await Status(student.PostAsJsonAsync(punchPath, new { token = exitToken }), HttpStatusCode.OK);
+await Status(student.PostAsJsonAsync(punchPath, new { token = exitToken }), HttpStatusCode.Conflict);
+attendance = await Read(student, $"/api/students/{first}/attendance?year=2026&month=11");
+Assert(attendance.GetProperty("actualMinutes").GetInt32() == 450, "Tam gün iki okutmayla tamamlanır");
+Assert(attendance.GetProperty("rows").EnumerateArray().Where(row => row.GetProperty("date").GetString() == "2026-11-04")
+    .All(row => row.GetProperty("status").GetString() == "Present" &&
+        row.GetProperty("checkInAt").ValueKind == JsonValueKind.String && row.GetProperty("checkOutAt").ValueKind == JsonValueKind.String),
+    "Her iki zaman kalıcıdır");
+await Status(secondStudent.PostAsJsonAsync(secondPunchPath, new { token = exitToken }), HttpStatusCode.OK);
+var exitOnly = await Read(secondStudent, $"/api/students/{second}/attendance?year=2026&month=11");
+Assert(exitOnly.GetProperty("actualMinutes").GetInt32() == 210 &&
+    exitOnly.GetProperty("rows").EnumerateArray().Where(row => row.GetProperty("date").GetString() == "2026-11-04")
+        .All(row => row.GetProperty("status").GetString() == "Incomplete" &&
+            row.GetProperty("checkInAt").ValueKind == JsonValueKind.Null &&
+            row.GetProperty("checkOutAt").ValueKind == JsonValueKind.String), "Yalnız çıkış eksik yoklamadır");
+time.Current = Istanbul(2026, 11, 4, 17, 20, 0);
+await Status(advisor.GetAsync(qrPath), HttpStatusCode.Conflict);
+Console.WriteLine("PASS: Giriş/çıkış, tam gün iki okutma, yarım gün, süre, izin, mükerrer ve eksik yoklama");
 
 var secondAttendance = await Read(advisor, $"/api/students/{second}/attendance?year=2026&month=11");
-var absent = secondAttendance.GetProperty("rows").EnumerateArray().First(row => row.GetProperty("status").GetString() == "Absent");
+var absent = secondAttendance.GetProperty("rows").EnumerateArray().First(row => row.GetProperty("status").GetString() == "Incomplete");
 var absencesPath = $"/api/students/{second}/absence-reports";
 var absence = await Json(await Status(advisor.PostAsJsonAsync(absencesPath, new
     { planDayId = absent.GetProperty("planDayId").GetInt32(), reason = "Test devamsızlığı" }), HttpStatusCode.OK));
@@ -162,6 +202,9 @@ var reports = $"/api/reports/work?year=2026&month=11&participationId={first}";
 var monthly = (await Read(management, reports))[0];
 Assert(monthly.GetProperty("actualMinutes").GetInt32() == 450 && monthly.GetProperty("leaveDays").GetInt32() == 1,
     "Yoklama ve izin rapor toplamı");
+var secondMonthly = (await Read(management, $"/api/reports/work?year=2026&month=11&participationId={second}"))[0];
+Assert(secondMonthly.GetProperty("actualMinutes").GetInt32() == 210 && secondMonthly.GetProperty("incompleteDays").GetInt32() == 1,
+    "Eksik yoklama raporda ayrı gösterilir");
 Assert(monthly.GetProperty("nationalId").GetString() == "00000000001", "Yetkili rapor kimlik alanı");
 var csv = await Status(management.GetAsync(reports + "&csv=true"), HttpStatusCode.OK);
 Assert((await csv.Content.ReadAsStringAsync()).Contains("Gerçekleşen dakika"), "CSV");
@@ -180,13 +223,12 @@ Assert(facultyWork.GetArrayLength() == 2, "Fakülte filtresiz çalışma raporu 
 var facultyTasks = await Read(management, "/api/reports/tasks?year=2026&month=11");
 Assert(facultyTasks.GetArrayLength() == 1, "Fakülte görev bölümü yükleniyor");
 var facultyWarnings = await Read(management, "/api/reports/warnings");
-Assert(facultyWarnings.EnumerateArray().Any(row => row.GetProperty("id").GetInt32() == second),
+Assert(facultyWarnings.EnumerateArray().Any(row => row.GetProperty("id").GetInt32() == second && row.GetProperty("incomplete").GetInt32() == 1),
     "Fakülte devamsızlık uyarıları yükleniyor");
 var emptyMonth = await Read(management, "/api/reports/work?year=2025&month=11");
 Assert(emptyMonth.GetArrayLength() == 0, "Onaylı gün bulunmayan ay boş sonuç veriyor");
 Console.WriteLine("PASS: Aylık rapor, CSV, görevler, uyarılar ve boş ay");
 
-using var secondStudent = await Login("ogrenci2");
 var weekPath = $"/api/students/{second}/plan-weeks/2026-11-30";
 var week = await Read(secondStudent, weekPath);
 var initialVersions = week.GetProperty("versions");
@@ -370,7 +412,7 @@ Console.WriteLine("PASS: Kurum kayıtları ve geçmişi koruyan dönem katılım
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-    var actions = new[] { "ProfileUpdate", "LeaveApproved", "AttendanceCheckIn", "TaskEvaluated", "WorkReportExport" };
+    var actions = new[] { "ProfileUpdate", "LeaveApproved", "AttendanceCheckIn", "AttendanceCheckOut", "TaskEvaluated", "WorkReportExport" };
     var logged = await db.Logs.Where(x => actions.Contains(x.Action) && x.ActorId != "")
         .Select(x => x.Action).Distinct().ToListAsync();
     Assert(actions.All(logged.Contains), "Temel işlemlerin denetim kayıtları");
