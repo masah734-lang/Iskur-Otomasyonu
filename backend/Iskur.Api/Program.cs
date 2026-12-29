@@ -24,6 +24,7 @@ if(args.Contains("--reset-demo-password")){
  await using var tx=await db.Database.BeginTransactionAsync();
  foreach(var email in new[]{"yonetim@demo.local","baskan@demo.local","danisman@demo.local","diger.danisman@demo.local","ogrenci1@demo.local","ogrenci2@demo.local","ogrenci3@demo.local"}){
   var user=await users.FindByEmailAsync(email);if(user==null)continue;
+  user.MustChangePassword=false;user.TemporaryPasswordConsumed=false;user.TemporaryPasswordExpiresAt=null;
   var token=await users.GeneratePasswordResetTokenAsync(user);
   var result=await users.ResetPasswordAsync(user,token,password);
   if(!result.Succeeded)throw new InvalidOperationException(string.Join(" ",result.Errors.Select(e=>e.Description)));
@@ -50,6 +51,6 @@ if(args.Contains("--init-db")){
  if(!app.Environment.IsDevelopment()) throw new InvalidOperationException("Başlangıç verileri yalnız Development ortamında oluşturulur.");
  using var scope=app.Services.CreateScope();await Seed.Run(scope.ServiceProvider);return;
 }
-app.UseAuthentication();app.UseAuthorization();app.MapControllers();
+app.UseAuthentication();app.Use((HttpContext context, Func<Task> next)=>AccountSecurity.Guard(context,next));app.UseAuthorization();app.MapControllers();
 app.MapGet("/api/health",()=>new {status="ok"});
 app.Run();

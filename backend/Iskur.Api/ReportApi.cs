@@ -81,7 +81,7 @@ public partial class ApiController
         return File(ReportCsv(rows, Management), "text/csv; charset=utf-8", $"Iskur-Calisma-{filter.Year}-{filter.Month ?? 0:D2}.csv");
     }
 
-    [HttpGet("reports/tasks"), Authorize(Roles = Roles.Advisor + "," + Roles.Head + "," + Roles.Management)]
+    [HttpGet("reports/tasks"), Authorize(Roles = Roles.Advisor + "," + Roles.Head + "," + Roles.Deputy + "," + Roles.Management)]
     public async Task<IActionResult> TaskReport(int year, int? month, int? participationId, int? departmentId,
         int? workUnitId, string? advisorId, bool? active, bool? completed)
     {

@@ -94,6 +94,11 @@ GO
 CREATE TABLE [AspNetUsers] (
     [Id] nvarchar(450) NOT NULL,
     [FullName] nvarchar(max) NOT NULL,
+    [MustChangePassword] bit NOT NULL DEFAULT 0,
+    [TemporaryPasswordConsumed] bit NOT NULL DEFAULT 0,
+    [TemporaryPasswordExpiresAt] datetimeoffset NULL,
+    [PlanningNote] nvarchar(1000) NULL,
+    [PlanningNoteUpdatedAt] datetimeoffset NULL,
     [FacultyId] int NULL,
     [DepartmentId] int NULL,
     [UserName] nvarchar(256) NULL,

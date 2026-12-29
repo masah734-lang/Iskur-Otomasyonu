@@ -564,7 +564,7 @@ export function Administration({ run, busy, refreshLookups }) {
     <Field label="E-posta" name="email" type="email" required/>
     <Field label="İlk parola" name="password" type="password" minLength={10} required/>
     <label>Rol<select name="role">
-     <option value="Advisor">Danışman</option><option value="DepartmentHead">Bölüm başkanı</option>
+     <option value="Advisor">Danışman</option><option value="DepartmentHead">Bölüm başkanı</option><option value="DepartmentDeputyHead">Bölüm başkan yardımcısı</option>
      <option value="FacultyManagement">Fakülte yönetimi</option>
     </select></label>
     <OrganizationDepartment departments={data.departments}/>
@@ -573,11 +573,12 @@ export function Administration({ run, busy, refreshLookups }) {
    <DataTable columns={['Ad soyad', 'E-posta', 'Rol', 'Bölüm']} empty="Personel hesabı yok.">
     {data.staff.map(row => <tr key={row.id}>
      <td>{row.fullName}</td><td>{row.email}</td>
-     <td>{{ Advisor: 'Danışman', DepartmentHead: 'Bölüm başkanı', FacultyManagement: 'Fakülte yönetimi' }[row.role]}</td>
+     <td>{row.roles.map(role=>({Advisor:'Danışman',DepartmentHead:'Bölüm başkanı',DepartmentDeputyHead:'Bölüm başkan yardımcısı',FacultyManagement:'Fakülte yönetimi'}[role]||role)).join(' · ')}</td>
      <td>{data.departments.find(d => d.id === row.departmentId)?.name || '—'}</td>
     </tr>)}
    </DataTable>
   </section>
+  <Leadership data={data} run={run} busy={busy} refresh={async()=>{await Promise.all([load(),refreshLookups()])}}/>
   <section className="card"><h2>Bölümler ve çalışma birimleri</h2>
    <div className="grid2">
     <div><h3>Bölümler</h3>
@@ -608,6 +609,25 @@ export function Administration({ run, busy, refreshLookups }) {
    </DataTable>
   </section>
  </>;
+}
+
+function Leadership({data,run,busy,refresh}){
+ const [departmentId,setDepartmentId]=useState('');
+ const candidates=data.staff.filter(row=>row.departmentId===Number(departmentId)&&row.roles.some(r=>['Advisor','DepartmentHead','DepartmentDeputyHead'].includes(r)));
+ const [head,setHead]=useState('');
+ const [deputies,setDeputies]=useState([]);
+ function chooseDepartment(value){
+  setDepartmentId(value);
+  const rows=data.staff.filter(r=>r.departmentId===Number(value));
+  setHead(rows.find(r=>r.roles.includes('DepartmentHead'))?.id||'');
+  setDeputies(rows.filter(r=>r.roles.includes('DepartmentDeputyHead')).map(r=>r.id));
+ }
+ return <section className="card"><h2>Bölüm yönetimi</h2><p>Başkan ve başkan yardımcılarını seçin. Akademik personel danışman rolünü korur; başkan yardımcısı bölüm başkanıyla aynı bölüm yetkilerine sahiptir.</p>
+ <label>Bölüm<select value={departmentId} onChange={e=>chooseDepartment(e.target.value)}><option value="">Bölüm seçin</option>{data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+ {departmentId&&<form onSubmit={e=>{e.preventDefault();run(async()=>{await api(`administration/departments/${departmentId}/leadership`,'PUT',{headId:head||null,deputyIds:deputies});await refresh()},'Bölüm yönetimi kaydedildi.')}}><label>Bölüm başkanı<select value={head} onChange={e=>{setHead(e.target.value);setDeputies(deputies.filter(id=>id!==e.target.value))}}><option value="">Atanmadı</option>{candidates.map(row=><option key={row.id} value={row.id}>{row.fullName}</option>)}</select></label>
+ <fieldset><legend>Bölüm başkan yardımcıları</legend>{candidates.filter(row=>row.id!==head).map(row=><label key={row.id} className="check"><input type="checkbox" checked={deputies.includes(row.id)} onChange={e=>setDeputies(e.target.checked?[...deputies,row.id]:deputies.filter(id=>id!==row.id))}/>{row.fullName}</label>)}{candidates.length===0&&<p>Bu bölüme önce akademik personel ekleyin.</p>}</fieldset>
+ <button disabled={busy}>Bölüm yönetimini kaydet</button></form>}
+ </section>;
 }
 
 function OrganizationDepartment({ departments }) {

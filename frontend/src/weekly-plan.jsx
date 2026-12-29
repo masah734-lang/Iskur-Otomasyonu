@@ -83,6 +83,10 @@ function MonthOverview({ month, weeks, week, courses, data, error, onWeekChange,
 
  return <section className="card">
   <h2>Aylık çalışma takvimi</h2>
+  {data&&<div className="planning-note"><strong>Danışmanınızın planlama notu</strong>
+   <p>{data.planningNote?.text||'Danışmanınız henüz herhangi bir planlama notu bırakmamıştır.'}</p>
+   {data.planningNote?.text&&data.planningNote.updatedAt&&<small>Son güncelleme: {new Date(data.planningNote.updatedAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}
+  </div>}
   <p>Görüntülemek istediğiniz haftanın satırını seçin.</p>
   <div className="week-switcher">
    <button type="button" className="ghost" disabled={month <= '2020-01'} onClick={() => changeMonth(-1)}>← Önceki ay</button>
