@@ -107,9 +107,11 @@ public partial class ApiController
         var day = await AcceptedDays(id).SingleOrDefaultAsync(x => x.Id == input.PlanDayId);
         if (day is null) return NotFound();
         var records = await AttendanceFor([day.Id]);
-        if (!FinalRules.Slots(day.Kind).Any(slot => FinalRules.StatusAt(records.GetValueOrDefault((day.Id, slot)),
-                Now, day.Date, slot) == CheckInStatus.Absent))
-            return Invalid("Bu gün için devamsız oturum bulunamadı.");
+        var daily = await db.Set<DailyAttendance>().AsNoTracking().SingleOrDefaultAsync(x => x.PlanDayId == day.Id);
+        if (Now < FinalRules.ExitCloses(day.Date, day.Kind) ||
+            !FinalRules.Slots(day.Kind).Any(slot => FinalRules.StatusAt(records.GetValueOrDefault((day.Id, slot)),
+                daily, Now, day.Date, day.Kind) is CheckInStatus.Absent or CheckInStatus.Incomplete))
+            return Invalid("Çıkış süresi bitmiş devamsız veya eksik yoklamalı oturum bulunamadı.");
         if (await db.Set<AbsenceReport>().AnyAsync(x => x.PlanDayId == day.Id))
             return Changed("Bu gün için zaten devamsızlık bildirimi var.");
 

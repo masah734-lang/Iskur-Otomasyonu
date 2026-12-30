@@ -12,7 +12,7 @@ public partial class ApiController
     public async Task<IActionResult> WorkReport([FromQuery] WorkReportFilter filter, bool csv = false)
     {
         if (filter.Year is < 2020 or > 2100 || filter.Month is < 1 or > 12 ||
-            filter.AttendanceStatus is not (null or "Present" or "Absent" or "OnLeave" or "Pending"))
+            filter.AttendanceStatus is not (null or "Present" or "Absent" or "OnLeave" or "Pending" or "CheckedIn" or "Incomplete"))
             return Invalid("Rapor filtrelerini kontrol edin.");
         if (csv && !Management && !HeadRole && !AdvisorRole) return Forbid();
 
@@ -38,23 +38,27 @@ public partial class ApiController
         var history = await db.Assignments.AsNoTracking().Where(x => participation.Any(p => p.Id == x.ParticipationId))
             .OrderBy(x => x.Start).Select(x => new
             {
-                x.ParticipationId, x.WorkUnitId, x.AdvisorId, x.Start, x.End,
+                x.Id, x.ParticipationId, x.WorkUnitId, x.AdvisorId, x.Start, x.End,
                 unit = x.WorkUnit.Name, advisor = x.Advisor == null ? null : x.Advisor.FullName
             }).ToListAsync();
         var byParticipation = history.ToLookup(x => x.ParticipationId);
         var attendance = await AttendanceFor(days.Select(x => x.Id));
+        var daily = await DailyAttendanceFor(days.Select(x => x.Id));
         var now = Now;
 
         var work = (from day in days
                     let assignments = byParticipation[day.ParticipationId]
                     from slot in FinalRules.Slots(day.Kind)
                     let onDate = FinalRules.StartOf(day.Date, slot)
-                    let assignment = assignments.LastOrDefault(a => a.Start <= onDate && (a.End == null || onDate < a.End))
-                        ?? assignments.FirstOrDefault()
+                    let dailyRecord = daily.GetValueOrDefault(day.Id)
+                    let assignment = dailyRecord is not null
+                        ? assignments.FirstOrDefault(a => a.Id == dailyRecord.AssignmentId)
+                        : (assignments.LastOrDefault(a => a.Start <= onDate && (a.End == null || onDate < a.End))
+                            ?? assignments.FirstOrDefault())
                     where assignment is not null &&
                         (!filter.WorkUnitId.HasValue || assignment.WorkUnitId == filter.WorkUnitId) &&
                         (filter.AdvisorId is null || assignment.AdvisorId == filter.AdvisorId)
-                    let status = FinalRules.StatusAt(attendance.GetValueOrDefault((day.Id, slot)), now, day.Date, slot)
+                    let status = FinalRules.StatusAt(attendance.GetValueOrDefault((day.Id, slot)), daily.GetValueOrDefault(day.Id), now, day.Date, day.Kind)
                     where filter.AttendanceStatus is null || (status?.ToString() ?? "Pending") == filter.AttendanceStatus
                     select new { day.ParticipationId, day.Date, assignment.WorkUnitId, assignment.unit,
                         assignment.AdvisorId, assignment.advisor, status, minutes = FinalRules.Minutes(slot) }).ToList();
@@ -71,7 +75,8 @@ public partial class ApiController
                     present.Select(x => x.Date).Distinct().Order().ToArray(), group.Sum(x => x.minutes),
                     present.Sum(x => x.minutes), group.Where(x => x.status == CheckInStatus.OnLeave)
                         .Select(x => x.Date).Distinct().Count(),
-                    group.Where(x => x.status == CheckInStatus.Absent).Select(x => x.Date).Distinct().Count());
+                    group.Where(x => x.status == CheckInStatus.Absent).Select(x => x.Date).Distinct().Count(),
+                    group.Where(x => x.status == CheckInStatus.Incomplete).Select(x => x.Date).Distinct().Count());
             }).OrderBy(x => x.Year).ThenBy(x => x.Month).ThenBy(x => x.FullName).ThenBy(x => x.Unit).ToList();
 
         Log(csv ? "WorkReportExport" : "WorkReportRead", $"{filter.Year}/{filter.Month}");
@@ -118,6 +123,7 @@ public partial class ApiController
             d.MonthlyPlan.Status == "Submitted" && d.Decision == "Accepted" && d.Date <= today)
             .Select(d => new { d.Id, d.MonthlyPlan.ParticipationId, d.Date, d.Kind }).ToListAsync();
         var attendance = await AttendanceFor(allDays.Select(x => x.Id));
+        var daily = await DailyAttendanceFor(allDays.Select(x => x.Id));
         var leave = await db.Set<LeaveSlot>().Where(s => ids.Contains(s.Request.ParticipationId) &&
             (s.Request.Status == "Approved" || s.Request.Status == "Pending"))
             .GroupBy(s => new { s.Request.ParticipationId, s.Request.Status })
@@ -130,11 +136,13 @@ public partial class ApiController
             var used = leave.GetValueOrDefault((p.Id, "Approved"));
             var pending = leave.GetValueOrDefault((p.Id, "Pending"));
             var absent = daysByStudent[p.Id].Count(d => FinalRules.Slots(d.Kind).Any(s =>
-                FinalRules.StatusAt(attendance.GetValueOrDefault((d.Id, s)), now, d.Date, s) == CheckInStatus.Absent));
+                FinalRules.StatusAt(attendance.GetValueOrDefault((d.Id, s)), daily.GetValueOrDefault(d.Id), now, d.Date, d.Kind) == CheckInStatus.Absent));
+            var incomplete = daysByStudent[p.Id].Count(d => FinalRules.Slots(d.Kind).Any(s =>
+                FinalRules.StatusAt(attendance.GetValueOrDefault((d.Id, s)), daily.GetValueOrDefault(d.Id), now, d.Date, d.Kind) == CheckInStatus.Incomplete));
             return new { p.Id, p.FullName, p.StudentNumber, used, pending, remaining = policy.LeaveDays - used,
-                absent, leaveWarning = policy.LeaveDays - used - pending <= policy.LeaveWarningDays,
+                absent, incomplete, leaveWarning = policy.LeaveDays - used - pending <= policy.LeaveWarningDays,
                 absenceWarning = absent >= policy.AbsenceWarningDays };
-        }).Where(p => p.leaveWarning || p.absenceWarning).OrderBy(p => p.FullName).ToList();
+        }).Where(p => p.leaveWarning || p.absenceWarning || p.incomplete > 0).OrderBy(p => p.FullName).ToList();
         return Ok(rows);
     }
 
@@ -142,7 +150,7 @@ public partial class ApiController
     {
         var csv = new StringBuilder();
         csv.AppendLine((includeIdentity ? "T.C. kimlik numarası;IBAN;" : "") +
-            "Öğrenci;Öğrenci numarası;Bölüm;Çalışma birimi;Danışman;Yıl;Ay;Planlanan tarihler;Gerçekleşen tarihler;Planlanan dakika;Gerçekleşen dakika;Gerçekleşen saat;İzinli gün;Devamsız gün");
+            "Öğrenci;Öğrenci numarası;Bölüm;Çalışma birimi;Danışman;Yıl;Ay;Planlanan tarihler;Gerçekleşen tarihler;Planlanan dakika;Gerçekleşen dakika;Gerçekleşen saat;İzinli gün;Devamsız gün;Eksik yoklama günü");
         foreach (var row in rows)
         {
             var cells = new List<string>();
@@ -152,7 +160,7 @@ public partial class ApiController
                 Dates(row.PlannedDates), Dates(row.ActualDates), row.PlannedMinutes.ToString(CultureInfo.InvariantCulture),
                 row.ActualMinutes.ToString(CultureInfo.InvariantCulture),
                 (row.ActualMinutes / 60m).ToString("0.##", CultureInfo.GetCultureInfo("tr-TR")),
-                row.LeaveDays.ToString(CultureInfo.InvariantCulture), row.AbsentDays.ToString(CultureInfo.InvariantCulture)]);
+                row.LeaveDays.ToString(CultureInfo.InvariantCulture), row.AbsentDays.ToString(CultureInfo.InvariantCulture), row.IncompleteDays.ToString(CultureInfo.InvariantCulture)]);
             csv.AppendLine(string.Join(';', cells.Select(CsvCell)));
         }
         return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(csv.ToString())];
@@ -175,4 +183,4 @@ public sealed record WorkReportFilter(int Year, int? Month, int? ParticipationId
 
 public sealed record WorkReportRow(int ParticipationId, string FullName, string StudentNumber, string Department,
     string? NationalId, string? Iban, string Unit, string? Advisor, int Year, int Month,
-    DateOnly[] PlannedDates, DateOnly[] ActualDates, int PlannedMinutes, int ActualMinutes, int LeaveDays, int AbsentDays);
+    DateOnly[] PlannedDates, DateOnly[] ActualDates, int PlannedMinutes, int ActualMinutes, int LeaveDays, int AbsentDays, int IncompleteDays);

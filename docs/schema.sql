@@ -432,6 +432,19 @@ CREATE TABLE [LeaveSlot] (
 GO
 
 
+CREATE TABLE [DailyAttendance] (
+    [PlanDayId] int NOT NULL,
+    [AssignmentId] int NOT NULL,
+    [CheckInAt] datetimeoffset NULL,
+    [CheckOutAt] datetimeoffset NULL,
+    CONSTRAINT [PK_DailyAttendance] PRIMARY KEY ([PlanDayId]),
+    CONSTRAINT [FK_DailyAttendance_Assignments_AssignmentId] FOREIGN KEY ([AssignmentId]) REFERENCES [Assignments] ([Id]) ON DELETE NO ACTION,
+    CONSTRAINT [FK_DailyAttendance_PlanDays_PlanDayId] FOREIGN KEY ([PlanDayId]) REFERENCES [PlanDays] ([Id]) ON DELETE NO ACTION,
+    CONSTRAINT [CK_DailyAttendance_Punches] CHECK (([CheckInAt] IS NOT NULL OR [CheckOutAt] IS NOT NULL) AND ([CheckInAt] IS NULL OR [CheckOutAt] IS NULL OR [CheckInAt] <= [CheckOutAt]))
+);
+GO
+
+
 CREATE TABLE [SlotAttendance] (
     [PlanDayId] int NOT NULL,
     [Slot] int NOT NULL,
@@ -459,6 +472,10 @@ GO
 
 
 CREATE INDEX [IX_AbsenceReport_ParticipationId] ON [AbsenceReport] ([ParticipationId]);
+GO
+
+
+CREATE INDEX [IX_DailyAttendance_AssignmentId] ON [DailyAttendance] ([AssignmentId]);
 GO
 
 

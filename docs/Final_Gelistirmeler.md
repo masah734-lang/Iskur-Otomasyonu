@@ -40,3 +40,10 @@ Backend ve frontend derleme, 19 backend kural/model testi ve 16 frontend takvim/
 Entegrasyon testi rol atama/geçiş, rol iptali, fakülte/bölüm kapsamı, not ekleme/değiştirme/silme, tek kullanımlık parola, parola değiştirme öncesi erişim engeli ve sıfırlama senaryolarını içerir. Bu testler çalıştırılmadan SQL Server doğrulamasının tamamlandığı kabul edilmemelidir.
 
 Bağımlılık güvenlik denetiminde Identity 10.0.14 için uyarılar görüldüğünden ASP.NET Core/EF Core 10.0.x paketleri aynı ana sürümdeki 10.0.16 yama sürümüne güncellendi.
+
+
+## Günlük giriş ve çıkış (son güncelleme)
+
+Her plan günü için en fazla bir giriş ve bir çıkış kaydedilir. Tam gün 08.00–08.20 ve 17.00–17.20; sabah yarım gün 08.00–08.20 ve 12.00–12.20; öğleden sonra yarım gün 13.30–13.50 ve 17.00–17.20. QR v2 fazı belirler; süre bitimi, mükerrer kayıt, çalışma planı, rol, birim, atama ve izin sunucuda doğrulanır. İki kayıt doğrulandığında planlı süre gerçekleşen süreye eklenir. Giriş tek başına çıkışı bekler, çıkış süresi dolduğunda tek okutma eksik; hiç okutma yoksa devamsızdır. Eksik yoklama rapor ve uyarılarda ayrı gösterilir. Kurum kararı yokken otomatik kesin devamsızlık sayısına eklenmez.
+
+`DailyEntryExit` migration, `DailyAttendance` tablosuna PlanDayId (PK/FK), AssignmentId (FK), CheckInAt, CheckOutAt alanlarını ekler. Eski SlotAttendance kayıtları (önceki tek okutma, izin, manuel düzeltme) korunur ve yapay çıkış saati üretilmez. Düzeltme tamamlanmış süre penceresinden sonra gerekçeyle yapılabilir. Canlı gösterim ve SQL Server entegrasyon testi hedef ortamda yapılmalıdır.
