@@ -175,6 +175,17 @@ export function QrDisplay({ units }) {
  const [code, setCode] = useState(null);
  const [error, setError] = useState('');
  const [active, setActive] = useState(false);
+ const [copyNotice, setCopyNotice] = useState('');
+
+ async function copyTestToken() {
+  if (!code?.testMode) return;
+  try {
+   await navigator.clipboard.writeText(code.token);
+   setCopyNotice('Test QR içeriği kopyalandı. Öğrenci ekranındaki Karekod içeriği alanına hemen yapıştırın.');
+  } catch {
+   setCopyNotice('Kopyalanamadı. Tarayıcıda pano iznini kontrol edin veya QR görselini kullanın.');
+  }
+ }
 
  useEffect(() => {
   if (!unit || !active) return;
@@ -187,6 +198,7 @@ export function QrDisplay({ units }) {
     if (cancelled) return;
     setCode({ ...result, image });
     setError('');
+    setCopyNotice('');
     timer = setTimeout(refresh, Math.max(250, (result.refreshAfterMs ?? (Date.parse(result.expiresAt) - Date.now())) + 100));
    } catch (reason) {
     if (cancelled) return;
@@ -216,6 +228,10 @@ export function QrDisplay({ units }) {
    {code.testMode && <p className="status-warning"><strong>ARAYÜZ TESTİ</strong> · Simüle edilen saat: {dateTime(code.serverNow)}</p>}
    <img width="300" height="300" src={code.image} alt={statusNames[code.slot] + ' ' + statusNames[code.phase] + ' karekodu'}/>
    <p><strong>{statusNames[code.phase]} karekodu</strong> · {statusNames[code.slot]} · {dateTime(code.expiresAt)} saatine kadar geçerli</p>
+   {code.testMode && <>
+    <button type="button" className="ghost" onClick={copyTestToken}>Test QR içeriğini kopyala</button>
+    {copyNotice && <p role="status">{copyNotice}</p>}
+   </>}
   </div>}
  </section>;
 }

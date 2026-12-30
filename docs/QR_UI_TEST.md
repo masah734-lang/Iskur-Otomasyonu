@@ -31,7 +31,10 @@ Danışmanı normal tarayıcı penceresinde, öğrenciyi gizli veya ayrı taray�
 penceresinde açın. Önce danışmanın **Yoklama karekodu** sayfasında QR'ı gösterin;
 QR görselini sağ tıklayıp kaydedin veya cihaz kamerasıyla okutun. Öğrencide
 **Yoklamam → Karekod görseli → Yoklama ver**. Görseli geçerlilik süresi içinde
-kullanın; süresi dolarsa yeni kod alın. Kasım 2026 kayıtlarını inceleyin.
+kullanın; süresi dolarsa yeni kod alın. Alternatif olarak yalnız test modunda
+danışmanın **Test QR içeriğini kopyala** düğmesine basıp öğrenci ekranındaki
+**Karekod içeriği** alanına yapıştırın ve hemen **Yoklama ver** düğmesine basın.
+Bu yöntem QR süresini değiştirmez. Kasım 2026 kayıtlarını inceleyin.
 
 ## Saati değiştir
 
