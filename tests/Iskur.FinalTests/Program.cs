@@ -14,8 +14,17 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 var password = Environment.GetEnvironmentVariable("ISKUR_DEMO_PASSWORD")
     ?? throw new InvalidOperationException("Demo parolasını ortam değişkeninde belirtin.");
 var time = new TestTime { Current = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.FromHours(3)) };
+// WebApplicationFactory's solution-relative default assumes Iskur.Api is at the
+// repository root. Locate the actual backend project independently of the launch directory.
+DirectoryInfo? root = new DirectoryInfo(AppContext.BaseDirectory);
+while (root is not null && !File.Exists(Path.Combine(root.FullName, "backend", "Iskur.Api", "Iskur.Api.csproj")))
+    root = root.Parent;
+if (root is null)
+    throw new DirectoryNotFoundException("backend/Iskur.Api proje klasörü bulunamadı.");
+var apiRoot = Path.Combine(root.FullName, "backend", "Iskur.Api");
 using var app = new WebApplicationFactory<AppDb>().WithWebHostBuilder(builder =>
 {
+    builder.UseContentRoot(apiRoot);
     builder.UseEnvironment("Development");
     builder.ConfigureServices(services =>
     {

@@ -10,7 +10,7 @@ npm --prefix frontend run build
 node --test tests/calendar.test.mjs tests/navigation.test.mjs
 ```
 
-API kabul testi yazma işlemleri yapar. Her çalıştırmada **ayrı ve boş bir test veritabanı** oluşturun. Test, örnek hesapları ve planları kullanır.
+API kabul testi yazma işlemleri yapar. Her çalıştırmada **ayrı ve boş bir test veritabanı** oluşturun. Test, örnek hesapları ve planları kullanır. Demo parolası en az 10 karakter, büyük/küçük harf, rakam ve özel karakter içermelidir. Başarısız bir kurulumdan sonra yeni, benzersiz bir test veritabanı adı seçerek yeniden deneyin.
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
