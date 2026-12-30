@@ -1,11 +1,18 @@
 using Iskur.Api;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Diagnostics;
 var builder=WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDb>(o=>o.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddIdentityApiEndpoints<User>(o=>{o.Password.RequiredLength=10;o.Lockout.MaxFailedAccessAttempts=5;o.User.RequireUniqueEmail=true;}).AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDb>();
-builder.Services.AddSingleton(TimeProvider.System);
+var qrUiClock = QrUiTestClock.FromConfiguration(builder.Environment.IsDevelopment(), builder.Configuration.GetConnectionString("Default"));
+builder.Services.AddSingleton<TimeProvider>(qrUiClock is null ? TimeProvider.System : qrUiClock);
+if (qrUiClock is not null)
+{
+ builder.Services.PostConfigure<BearerTokenOptions>(IdentityConstants.BearerScheme, o => o.TimeProvider = TimeProvider.System);
+ Console.WriteLine("QR ARAYUZ TEST MODU — yalniz ayri test veritabani; saat dosyasindan okunuyor.");
+}
 builder.Services.AddAuthorization();builder.Services.AddControllers();
 var app=builder.Build();
 app.UseExceptionHandler(e=>e.Run(async c=>{
@@ -49,7 +56,7 @@ if(args.Contains("--upgrade-db")){
 }
 if(args.Contains("--init-db")){
  if(!app.Environment.IsDevelopment()) throw new InvalidOperationException("Başlangıç verileri yalnız Development ortamında oluşturulur.");
- using var scope=app.Services.CreateScope();await Seed.Run(scope.ServiceProvider);return;
+ using var scope=app.Services.CreateScope();await Seed.Run(scope.ServiceProvider, qrUiClock is not null);return;
 }
 app.UseAuthentication();app.Use((HttpContext context, Func<Task> next)=>AccountSecurity.Guard(context,next));app.UseAuthorization();app.MapControllers();
 app.MapGet("/api/health",()=>new {status="ok"});

@@ -187,7 +187,7 @@ export function QrDisplay({ units }) {
     if (cancelled) return;
     setCode({ ...result, image });
     setError('');
-    timer = setTimeout(refresh, Math.max(250, Date.parse(result.expiresAt) - Date.now() + 100));
+    timer = setTimeout(refresh, Math.max(250, (result.refreshAfterMs ?? (Date.parse(result.expiresAt) - Date.now())) + 100));
    } catch (reason) {
     if (cancelled) return;
     setCode(null);
@@ -213,6 +213,7 @@ export function QrDisplay({ units }) {
   </div>
   {error && <p role="status" className="status-warning">{error}</p>}
   {code && <div className="qr-result">
+   {code.testMode && <p className="status-warning"><strong>ARAYÜZ TESTİ</strong> · Simüle edilen saat: {dateTime(code.serverNow)}</p>}
    <img width="300" height="300" src={code.image} alt={statusNames[code.slot] + ' ' + statusNames[code.phase] + ' karekodu'}/>
    <p><strong>{statusNames[code.phase]} karekodu</strong> · {statusNames[code.slot]} · {dateTime(code.expiresAt)} saatine kadar geçerli</p>
   </div>}
@@ -268,10 +269,10 @@ export function Attendance({ id, student, management, advisor, head, run, busy }
    <form className="filters" onSubmit={event => {
     event.preventDefault();
     run(async () => {
-     await api(path + '/scan', 'POST', { token: token.trim() });
+     const result = await api(path + '/scan', 'POST', { token: token.trim() });
      setToken('');
      setScanned(false);
-     const current = localToday().slice(0, 7);
+     const current = (result.date || localToday()).slice(0, 7);
      if (current === month) await load(); else setMonth(current);
     }, 'Giriş veya çıkış okutması kaydedildi. Günlük durumu aşağıdan kontrol edebilirsiniz.');
    }}>

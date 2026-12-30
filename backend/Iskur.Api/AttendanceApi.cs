@@ -38,7 +38,10 @@ public partial class ApiController
         var payload = new AttendanceToken(unitId, today, window.Value.Slot, window.Value.Phase, expires, AdvisorRole ? Uid : null);
         var token = protection.CreateProtector("Iskur.Attendance.v2").Protect(JsonSerializer.Serialize(payload));
         Response.Headers.CacheControl = "no-store";
-        return Ok(new { token, expiresAt = DateTimeOffset.FromUnixTimeSeconds(expires), slot = window.Value.Slot.ToString(), phase = window.Value.Phase.ToString() });
+        return Ok(new { token, expiresAt = DateTimeOffset.FromUnixTimeSeconds(expires),
+            refreshAfterMs = Math.Max(0, (DateTimeOffset.FromUnixTimeSeconds(expires) - now).TotalMilliseconds),
+            serverNow = now, testMode = HttpContext.RequestServices.GetRequiredService<TimeProvider>() is QrUiTestClock,
+            slot = window.Value.Slot.ToString(), phase = window.Value.Phase.ToString() });
     }
 
     [HttpPost("students/{id:int}/attendance/scan")]
